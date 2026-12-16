@@ -1,0 +1,36 @@
+---
+name: version
+description: Cut a major, minor or patch release using .claude/version.json, initialize that configuration or repair version skew.
+---
+
+Accept exactly one argument after `$jig:version` from the user's request.
+It must be `major`, `minor`, `patch`, `init` or `--repair-skew`. Otherwise show
+usage and stop before running anything.
+
+Resolve `../../..` from the directory of this installed SKILL.md to get the absolute
+plugin root. Read [the version workflow](../workflow.md) there first.
+Resolve [the engine](../../../scripts/version/bump.mjs) and, for init, the
+[config reference](../../../templates/version.example.jsonc) from that same plugin.
+Find the target repository root with `git rev-parse --show-toplevel` in the
+user's workspace. Stop if unavailable. Use that target root as the working
+directory for every command and repository edit. Respect native approvals.
+
+Run the engine **exactly once**. Substitute the quoted absolute engine path
+and the validated literal argument. Capture stdout in a fresh temporary file
+outside the repository so even truncated tool output can be recovered.
+
+```sh
+result=$(mktemp "${TMPDIR:-/tmp}/jig-version.XXXXXXXX") || exit 1
+printf 'Result file %s\n' "$result"
+node "/absolute/plugin/root/scripts/version/bump.mjs" "MODE" > "$result"
+rc=$?
+cat "$result"
+exit "$rc"
+```
+
+It can rewrite files immediately. Retain that JSON for the entire workflow,
+including across approval pauses. Read the same file in parts if needed.
+Never rerun the engine, even on failure or missing output. Stop and report
+unreadable or unexpected results. Follow the shared workflow for the returned
+mode, using only its version values. Use `$jig:version` for follow-up suggestions.
+Remove only your temporary result file when finished.

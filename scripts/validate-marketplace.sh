@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 #
-# Validate .claude-plugin/marketplace.json.
+# Validate the Claude Code and Codex catalogs.
 #
 # Catches the failures a generic JSON linter misses: malformed JSON *and*
 # semantic problems (missing required keys, unknown source types, source
@@ -79,6 +79,41 @@ while IFS=$'\t' read -r name path; do
   [ -d "$path/skills" ] || fail "plugin $name: $path/skills/ not found"
   echo "  ok  $name -> $path (local plugin manifest + skills present)"
 done < <(jq -r '.plugins[] | select(.source | type == "string") | [.name, .source] | @tsv' "$MANIFEST")
+
+# Codex lists local ports. Each uses the same directory and independent
+# plugin version as its Claude counterpart. The catalog has its own version.
+codex=.agents/plugins/marketplace.json
+jq -e --slurpfile claude "$MANIFEST" '
+  .name == $claude[0].name and
+  (.plugins | type == "array" and length > 0) and
+  ([.plugins[].name] | unique | length) == (.plugins | length) and
+  any(.plugins[]; .name == "jig") and
+  all(.plugins[];
+    . as $p |
+    (.name | test("^[a-z0-9]+(-[a-z0-9]+)*$")) and
+    .source.source == "local" and .source.path == ("./plugins/" + .name) and
+    any($claude[0].plugins[]; .name == $p.name and .source == $p.source.path) and
+    .policy.installation == "AVAILABLE" and .policy.authentication == "ON_INSTALL" and
+    (.category | type == "string" and length > 0))
+' "$codex" >/dev/null || fail "invalid Codex catalog or source mismatch: $codex"
+
+while IFS=$'\t' read -r name path; do
+  manifest="$path/.codex-plugin/plugin.json"
+  jq -e --arg name "$name" --slurpfile claude "$path/.claude-plugin/plugin.json" '
+    .name == $name and .name == $claude[0].name and
+    (.description | type == "string" and length > 0) and
+    (.version | test("^[0-9]+[.][0-9]+[.][0-9]+$")) and
+    .version == $claude[0].version and .author == $claude[0].author and
+    .license == $claude[0].license and
+    (.skills | if type == "string" then [.] else . end |
+      type == "array" and length > 0 and
+      all(.[]; test("^[.]/skills/([a-z0-9-]+/)*$")))
+  ' "$manifest" >/dev/null || fail "invalid Codex manifest or plugin version mismatch: $manifest"
+  while IFS= read -r dir; do
+    [ -d "$path/$dir" ] || fail "missing Codex skills for $name: $dir"
+  done < <(jq -r '.skills | if type == "array" then .[] else . end' "$manifest")
+  echo "  ok  $name -> $path (Codex catalog, manifest and version)"
+done < <(jq -r '.plugins[] | [.name, .source.path] | @tsv' "$codex")
 
 # 3. Reachability + plugin validity (opt-in) — confirm each remote source
 #    resolves AND carries a .claude-plugin/plugin.json. A reachable package

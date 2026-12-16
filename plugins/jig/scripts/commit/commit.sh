@@ -2,7 +2,7 @@
 # commit.sh — filter, stage, and commit in one deterministic step.
 #
 # Usage:
-#   commit.sh [--block-binary] <path>... <<'COMMIT_MSG'
+#   commit.sh [--block-binary] [--retry-hook] <path>... <<'COMMIT_MSG'
 #   subject
 #
 #   body
@@ -44,7 +44,7 @@
 # If at least one path survives the filter and stdin is non-empty, stages the
 # survivors in two passes (`git add -f -- <tracked>`, `git add -- <untracked>`;
 # the staging step at the bottom says why) and runs:
-#   git commit -F - (with the stdin message)
+#   git commit --only -F - -- <survivors> (with the stdin message)
 # Otherwise exits non-zero without committing.
 
 set -euo pipefail
@@ -56,9 +56,17 @@ set -euo pipefail
 # the reason given there: `git check-ignore`.
 export GIT_LITERAL_PATHSPECS=1
 
+# A rejected hook leaves our own staging behind. After correcting the
+# rejected files, --retry-hook includes those fixes. All filters and hooks
+# still run, and the commit remains limited to the named survivors.
+retry_hook=0
 block_binary=0
 while [[ $# -gt 0 ]]; do
   case "$1" in
+    --retry-hook)
+      retry_hook=1
+      shift
+      ;;
     --block-binary)
       block_binary=1
       shift
@@ -69,7 +77,7 @@ while [[ $# -gt 0 ]]; do
       ;;
     --*)
       echo "error: unknown flag: $1" >&2
-      echo "usage: $0 [--block-binary] <path>... <<'COMMIT_MSG' ... COMMIT_MSG" >&2
+      echo "usage: $0 [--block-binary] [--retry-hook] <path>... <<'COMMIT_MSG' ... COMMIT_MSG" >&2
       exit 2
       ;;
     *)
@@ -79,7 +87,7 @@ while [[ $# -gt 0 ]]; do
 done
 
 if [[ $# -lt 1 ]]; then
-  echo "usage: $0 [--block-binary] <path>... <<'COMMIT_MSG' ... COMMIT_MSG" >&2
+  echo "usage: $0 [--block-binary] [--retry-hook] <path>... <<'COMMIT_MSG' ... COMMIT_MSG" >&2
   exit 2
 fi
 
@@ -213,6 +221,23 @@ is_tracked_file() {
 declare -a tracked=()
 declare -a untracked=()
 for p in "${to_stage[@]}"; do
+  # Both add and commit --only take the working copy of a selected file.
+  # Refuse to overwrite a user's partial staging before touching the index.
+  if ! git diff --cached --quiet -- "$p"; then
+    if (( ! retry_hook )) && ! git diff --quiet -- "$p"; then
+      echo "error: staged and unstaged changes in $p; refusing to combine them" >&2
+      exit 1
+    fi
+    # A staged deletion is already absent from the index. git add would
+    # reject it, but commit --only can still select it from HEAD.
+    if ! is_tracked_file "$p"; then
+      if [[ -e "$p" || -L "$p" ]]; then
+        echo "error: staged deletion of recreated file $p" >&2
+        exit 1
+      fi
+      continue
+    fi
+  fi
   if is_tracked_file "$p"; then
     tracked+=("$p")
   else
@@ -225,4 +250,4 @@ fi
 if (( ${#untracked[@]} > 0 )); then
   git add -- "${untracked[@]}"
 fi
-printf '%s\n' "$msg" | git commit -F -
+printf '%s\n' "$msg" | git commit --only -F - -- "${to_stage[@]}"

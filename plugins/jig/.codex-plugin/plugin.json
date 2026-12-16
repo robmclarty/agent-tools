@@ -1,0 +1,32 @@
+{
+  "name": "jig",
+  "version": "0.2.0",
+  "description": "Create conventional commits with optional code-diary TILs and cut releases using the repository\u2019s .claude/version.json.",
+  "author": {
+    "name": "Rob McLarty",
+    "email": "hello@robmclarty.com",
+    "url": "https://robmclarty.com"
+  },
+  "license": "MIT",
+  "keywords": [
+    "version",
+    "semver",
+    "release",
+    "changelog",
+    "bump",
+    "monorepo",
+    "lockstep",
+    "commit",
+    "conventional-commits",
+    "til",
+    "code-diary",
+    "git",
+    "codex"
+  ],
+  "homepage": "https://github.com/robmclarty/agent-tools",
+  "repository": "https://github.com/robmclarty/agent-tools",
+  "skills": [
+    "./skills/commit/codex/",
+    "./skills/version/codex/"
+  ]
+}

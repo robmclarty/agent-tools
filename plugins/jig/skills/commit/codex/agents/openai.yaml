@@ -1,0 +1,5 @@
+interface:
+  display_name: "Jig Commit"
+  short_description: "Commit one logical change with optional TILs"
+policy:
+  allow_implicit_invocation: false

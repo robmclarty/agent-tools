@@ -8,7 +8,9 @@
 //   user-invoked only : every skills/*/SKILL.md sets `disable-model-invocation: true`
 //                       in its leading frontmatter block. The key counts there and
 //                       nowhere else, so a body that merely mentions it does not pass.
-//   ambient-free      : nothing Claude Code would load outside the user's turn is
+//   Codex             : only skill-local agents/openai.yaml may declare metadata.
+//                       Its policy must disable implicit invocation.
+//   ambient-free      : nothing either client loads outside the user's turn is
 //                       present: no hooks/, agents/, bin/, monitors/, .mcp.json, or
 //                       .lsp.json under the plugin root, and no hooks, mcpServers,
 //                       or lspServers key in plugin.json.
@@ -27,11 +29,9 @@ import { fileURLToPath } from 'node:url';
 
 const plugin_root = fileURLToPath(new URL('..', import.meta.url));
 
-// The ambient set: each is a component Claude Code loads whether or not the user
-// asked for it this session. Agent descriptions ride every session's Agent tool
-// listing, and an LSP server is a background process like an MCP server.
-export const AMBIENT_PATHS = ['hooks', 'agents', 'bin', 'monitors', '.mcp.json', '.lsp.json'];
-export const AMBIENT_KEYS = ['hooks', 'mcpServers', 'lspServers'];
+// Reserve these plugin-level paths for ambient components on both clients.
+export const AMBIENT_PATHS = ['hooks', 'agents', 'bin', 'monitors', '.mcp.json', '.lsp.json', 'mcp.json', '.app.json', 'apps.json', 'hooks.json'];
+export const AMBIENT_KEYS = ['hooks', 'mcpServers', 'lspServers', 'agents', 'apps', 'monitors', 'onboardingSkill'];
 
 // The lines of a SKILL.md's leading frontmatter block: between a `---` on the
 // first line and the next `---`. Null when the file opens with anything else.
@@ -66,6 +66,10 @@ export function ambient_components(root) {
   const present_paths = AMBIENT_PATHS.filter((rel) => existsSync(join(root, rel)));
   const manifest = JSON.parse(readFileSync(join(root, '.claude-plugin/plugin.json'), 'utf8'));
   const declared_keys = AMBIENT_KEYS.filter((key) => Object.hasOwn(manifest, key)).map((key) => `plugin.json: ${key}`);
+  const codex = JSON.parse(readFileSync(join(root, '.codex-plugin/plugin.json'), 'utf8'));
+  for (const key of AMBIENT_KEYS) {
+    if (Object.hasOwn(codex, key)) declared_keys.push(`Codex plugin.json: ${key}`);
+  }
   return [...present_paths, ...declared_keys];
 }
 
@@ -156,6 +160,75 @@ for (const key of AMBIENT_KEYS) {
       manifest[key] = key === 'hooks' ? './hooks/hooks.json' : {};
       writeFileSync(path, `${JSON.stringify(manifest, null, 2)}\n`);
       assert.deepEqual(ambient_components(root), [`plugin.json: ${key}`]);
+    });
+  });
+}
+
+// Jig uses only this small YAML shape. Reject unknown fields (including
+// dependencies), duplicate keys, quoted booleans and misplaced policies.
+function check_codex(root) {
+  // A portable manifest would take precedence and expose Claude entrypoints.
+  assert.ok(!existsSync(join(root, 'plugin.json')));
+  const dir = join(root, 'skills');
+  const names = readdirSync(dir, { withFileTypes: true })
+    .filter(entry => entry.isDirectory()).map(entry => entry.name).sort();
+  const manifest = JSON.parse(readFileSync(join(root, '.codex-plugin/plugin.json'), 'utf8'));
+  assert.deepEqual([...manifest.skills].sort(), names.map(name => `./skills/${name}/codex/`));
+  const discovered = readdirSync(dir, { recursive: true }).filter(p => p.endsWith('SKILL.md'));
+  assert.deepEqual(discovered.sort(), names.flatMap(name => [
+    join(name, 'SKILL.md'), join(name, 'codex', 'SKILL.md'),
+  ]).sort());
+  for (const name of names) {
+    const skill = join(dir, name, 'codex');
+    const metadata = join(skill, 'agents');
+    assert.deepEqual(readdirSync(metadata), ['openai.yaml']);
+    assert.match(readFileSync(join(metadata, 'openai.yaml'), 'utf8'),
+      /^interface:\n  display_name: "[^"\n]+"\n  short_description: "[^"\n]{25,64}"\npolicy:\n  allow_implicit_invocation: false\n?$/, name);
+
+    const text = readFileSync(join(skill, 'SKILL.md'), 'utf8');
+    const header = frontmatter(text);
+    assert.ok(header.includes(`name: ${name}`));
+    assert.ok(header.some(line => /^description: \S/.test(line)));
+    const shared = `skills/${name}/workflow.md`;
+    const claude = readFileSync(join(root, 'skills', name, 'SKILL.md'), 'utf8');
+    assert.ok(frontmatter(claude).includes(`name: ${name}`));
+    assert.ok(claude.includes('${CLAUDE_PLUGIN_ROOT}/' + shared));
+    assert.ok(text.includes('](../workflow.md)'));
+    for (const [, path] of text.matchAll(/\]\((\.\.\/[^)]+)\)/g)) {
+      assert.ok(existsSync(join(skill, path)), path);
+    }
+    const workflow = readFileSync(join(root, shared), 'utf8');
+    assert.doesNotMatch(text + workflow, /CLAUDE_PLUGIN_ROOT|\$ARGUMENTS|allowed-tools:|disable-model-invocation:|```!|!`|\/jig:|Bash\(/);
+  }
+}
+
+test('Codex discovers matching explicit-only skills with portable workflows', () => {
+  check_codex(plugin_root);
+});
+
+for (const change of ['missing', 'true', 'quoted', 'wrong block', 'agent']) {
+  test(`Codex admission rejects ${change} metadata`, () => {
+    with_scratch_plugin(root => {
+      const dir = join(root, 'skills/version/codex/agents');
+      const path = join(dir, 'openai.yaml');
+      const original = readFileSync(path, 'utf8');
+      if (change === 'missing') rmSync(path);
+      if (change === 'true') writeFileSync(path, original.replace('false', 'true'));
+      if (change === 'quoted') writeFileSync(path, original.replace('false', '"false"'));
+      if (change === 'wrong block') writeFileSync(path, original.replace('policy:', 'other:'));
+      if (change === 'agent') writeFileSync(join(dir, 'ambient.md'), 'agent');
+      assert.throws(() => check_codex(root));
+    });
+  });
+}
+
+for (const key of AMBIENT_KEYS) {
+  test(`Codex manifest refuses ${key}`, () => {
+    with_scratch_plugin(root => {
+      const path = join(root, '.codex-plugin/plugin.json');
+      const manifest = JSON.parse(readFileSync(path, 'utf8'));
+      writeFileSync(path, JSON.stringify({ ...manifest, [key]: {} }));
+      assert.deepEqual(ambient_components(root), [`Codex plugin.json: ${key}`]);
     });
   });
 }

@@ -1,0 +1,5 @@
+interface:
+  display_name: "Jig Version"
+  short_description: "Cut a release, configure versioning or repair skew"
+policy:
+  allow_implicit_invocation: false

@@ -1,0 +1,20 @@
+{
+  "name": "robmclarty",
+  "interface": {
+    "displayName": "Rob McLarty"
+  },
+  "plugins": [
+    {
+      "name": "jig",
+      "source": {
+        "source": "local",
+        "path": "./plugins/jig"
+      },
+      "policy": {
+        "installation": "AVAILABLE",
+        "authentication": "ON_INSTALL"
+      },
+      "category": "Developer Tools"
+    }
+  ]
+}

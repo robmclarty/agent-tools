@@ -2,15 +2,17 @@
 
 ![Sunrise over an island silhouette across the water](sunrise.jpg)
 
-A Claude Code plugin marketplace for [Rob McLarty](https://robmclarty.com)'s tools.
+A Claude Code and OpenAI Codex plugin marketplace for [Rob McLarty](https://robmclarty.com)'s tools.
 Larger plugins live in (and are versioned by) their own repository or npm
 package and are only cataloged here; small utilities are hosted directly in
 this repo under [`plugins/`](plugins/).
 
-It's a Claude Code marketplace today; the name is deliberately agent-agnostic so
-the catalog can grow to cover tools for other agents later.
+[jig](plugins/jig/) supports both platforms. The other plugins currently run
+in Claude Code only. Both marketplaces are named `robmclarty`.
 
 ## Install
+
+### Claude Code
 
 Add the marketplace once, then install whichever plugins you want:
 
@@ -20,6 +22,33 @@ Add the marketplace once, then install whichever plugins you want:
 /plugin install jig@robmclarty
 /plugin install ast-grep-rules@robmclarty
 ```
+
+To update, run `claude plugin marketplace update robmclarty` and
+`claude plugin update jig@robmclarty` in a terminal. Restart Claude Code.
+
+### Codex CLI
+
+Register the GitHub marketplace and install jig from a terminal:
+
+```shell
+codex plugin marketplace add robmclarty/agent-tools
+codex plugin add jig@robmclarty
+```
+
+Start a new session in your project. You can also select jig under
+`robmclarty` in `/plugins` after registration. To refresh a GitHub install,
+run `codex plugin marketplace upgrade robmclarty`, repeat the plugin add
+command and start a new session.
+
+| Task | Claude Code | Codex CLI |
+|---|---|---|
+| Commit | `/jig:commit auth` | `$jig:commit auth` |
+| Configure releases | `/jig:version init` | `$jig:version init` |
+| Release | `/jig:version patch` | `$jig:version patch` |
+
+Both read the same `.claude/version.json` and optional `.claude/version.md`.
+Claude preloads shell context using skill permissions. Codex runs the
+preflight explicitly under its sandbox and approval settings.
 
 ## Plugins
 
@@ -32,7 +61,28 @@ Add the marketplace once, then install whichever plugins you want:
 The marketplace `name` is `robmclarty`, so plugins install as `<plugin>@robmclarty`
 regardless of this repository's name.
 
+## Local development
+
+Run `./scripts/check.sh` from this checkout (Bash, Git, jq and recent Node).
+Add `--check-sources` for CI's network checks. Try Claude Code with
+`claude --plugin-dir "$PWD/plugins/jig"`. For Codex, use an isolated home:
+
+```shell
+(
+  export CODEX_HOME="$(mktemp -d)"
+  codex plugin marketplace add "$PWD"
+  codex plugin list --marketplace robmclarty
+  codex plugin add jig@robmclarty
+)
+```
+
+The subshell leaves your usual configuration alone. For interactive tests,
+start Codex inside it in a disposable Git repo. A fresh home can require
+sign-in. Repeat the install after edits to refresh the cached copy.
+
 ## Adding a plugin
+
+### Claude Code
 
 Each entry in [`.claude-plugin/marketplace.json`](.claude-plugin/marketplace.json)
 points at its own source:
@@ -50,3 +100,16 @@ The referenced package, repo, or directory must itself be a valid plugin
 marketplace's name — sets its command namespace (e.g. `/plumbbob:plan`).
 [`scripts/validate-marketplace.sh`](scripts/validate-marketplace.sh) checks the
 manifest structure (and local plugin layout) in CI.
+
+### Codex
+
+List the same package directory in
+[`.agents/plugins/marketplace.json`](.agents/plugins/marketplace.json).
+When both clients can use the same entrypoints, point the Codex manifest
+at `./skills/`. When preflight differs, follow jig's layout. Put `workflow.md`
+beside the Claude `SKILL.md` and list each `./skills/<name>/codex/` directory
+in `.codex-plugin/plugin.json`. See [adding a jig skill](plugins/jig/README.md#adding-a-skill).
+The validator checks catalog paths and requires both plugin manifests to
+agree on identity, author, license and version. Update both versions together
+when releasing that plugin. The catalog's `.claude/version.json` continues
+to version the catalog independently.

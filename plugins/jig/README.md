@@ -1,6 +1,6 @@
 # jig
 
-Guided per-repo workflows for Claude Code, bundled under one rule. A skill
+Guided per-repo workflows for Claude Code and OpenAI Codex, bundled under one rule. A skill
 belongs in jig when it is all four of these:
 
 - **User-invoked only.** A skill only you can type stays out of the model's
@@ -13,8 +13,8 @@ belongs in jig when it is all four of these:
   never-stage filter) belongs in a script the model calls, where it runs the same
   way every time and can be tested.
 - **Ambient-free.** Nothing here runs outside your turn: no hooks, MCP servers,
-  LSP servers, agents, monitors, or `bin/`, each of which Claude Code would load
-  whether or not you asked for it this session.
+  LSP servers, agents, monitors, or `bin/`. The skill-local
+  `agents/openai.yaml` files contain display metadata and invocation policy.
 
 The rule is what tells the next candidate whether it belongs. Two skills meet it
 today:
@@ -25,13 +25,64 @@ today:
 
 ## Install
 
+In Claude Code:
+
 ```shell
 /plugin marketplace add robmclarty/agent-tools
 /plugin install jig@robmclarty
 ```
 
+In a terminal with Codex CLI (tested with 0.178.0):
+
+```shell
+codex plugin marketplace add robmclarty/agent-tools
+codex plugin add jig@robmclarty
+```
+
+Start a fresh session in your repository. Codex CLI also offers `/plugins`
+for installation and `/skills` or `$` for picking a skill. Use the full
+namespaced skill name in the prompt.
+
+| Claude Code | Codex CLI |
+|---|---|
+| `/jig:commit` | `$jig:commit` |
+| `/jig:commit auth` | `$jig:commit auth` |
+| `/jig:version patch` | `$jig:version patch` |
+| `/jig:version minor` | `$jig:version minor` |
+| `/jig:version major` | `$jig:version major` |
+| `/jig:version init` | `$jig:version init` |
+| `/jig:version --repair-skew` | `$jig:version --repair-skew` |
+
+To update from GitHub, run `codex plugin marketplace upgrade robmclarty` then
+`codex plugin add jig@robmclarty`. For Claude Code, run
+`claude plugin marketplace update robmclarty` then `claude plugin update jig@robmclarty`.
+Restart the client. See [local development](../../README.md#local-development)
+for an isolated install and the full test command.
+
 Coming from the separate `version` and `commit-with-til` plugins? See
 [Migrating](#migrating).
+
+## How the platforms share jig
+
+Each skill lives in one folder. For example:
+
+```text
+skills/version/
+├── workflow.md          # Shared release procedure
+├── SKILL.md             # Claude Code preflight
+└── codex/
+    ├── SKILL.md         # Codex preflight
+    └── agents/openai.yaml
+```
+
+Claude Code expands `$ARGUMENTS` and `${CLAUDE_PLUGIN_ROOT}` and runs the
+inline preflight. The Codex manifest lists each nested `codex/` directory.
+Codex takes arguments from the prompt and resolves resources relative to
+its installed entrypoint. Its sandbox can require approval for writes,
+Git or network access. Claude's allowlist has no effect there.
+
+Both entrypoints read the same `workflow.md` and run the same scripts in
+the **target repository**. No Codex-specific repo config is needed.
 
 ## version
 
@@ -42,12 +93,13 @@ version skill that otherwise accumulates in every project.
 
 The design splits three concerns:
 
-- **An invariant skill** (`skills/version/SKILL.md`) — the release workflow, the
+- **A shared workflow** ([version workflow](skills/version/workflow.md)) — the release workflow, the
   same everywhere. Drafts the changelog prose and runs git.
 - **A deterministic engine** (`scripts/version/bump.mjs`, zero dependencies) —
   the dirty-tree check, target resolution, semver math, every version rewrite,
-  and previous-release detection. Runs in the skill's preflight, before the
-  model reasons, and emits a JSON contract the skill consumes.
+  and previous-release detection. Runs once per valid invocation.
+  Codex explicitly executes it and retains its JSON. A bump rewrites files
+  immediately, so never run it again to recover missing output.
 - **A per-repo config** (`.claude/version.json`) — everything that differs from
   repo to repo. Generated once by `/jig:version init`.
 
@@ -150,16 +202,17 @@ Non-JavaScript project (version in a source constant):
 
 `scripts/version/bump.mjs` is usable on its own — it always prints one JSON
 object and exits 0 even on expected failures (so a slash-command preflight never
-swallows the error):
+swallows the error). Set `JIG_ROOT` to the absolute jig package directory
+and run from the target repo:
 
 ```shell
-node scripts/version/bump.mjs init            # detection report, no writes
-node scripts/version/bump.mjs patch           # bump; JSON reports old/new/since/files
-node scripts/version/bump.mjs --repair-skew   # realign targets, no bump
+node "$JIG_ROOT/scripts/version/bump.mjs" init            # detection report, no writes
+node "$JIG_ROOT/scripts/version/bump.mjs" patch           # bump; JSON reports old/new/since/files
+node "$JIG_ROOT/scripts/version/bump.mjs" --repair-skew   # realign targets, no bump
 ```
 
-It requires Node (any recent version) and a git repository with a
-`.claude/version.json`.
+It requires recent Node and a Git repository. All modes except `init`
+require `.claude/version.json`.
 
 ## commit
 
@@ -175,17 +228,20 @@ a never-stage filter, so secrets and junk can't slip into a commit.
 /jig:commit some scope or context
 ```
 
-The skill preloads the repo state (status + staged/unstaged diffs + recent
+The skill inspects the repo state (status + staged/unstaged diffs + recent
 commits for style reference), decides which paths belong in the commit, composes
 a `type(scope): summary` message, and hands staging + committing to the script in
-a single tool call. It commits without asking — invoking `/jig:commit` is the
-confirmation.
+a single tool call. Invocation authorizes the commit. Unrelated staged files
+stay staged. If a selected file has both staged and unstaged changes, jig
+stops so you can resolve the split. After a failed hook, the skill can use
+`--retry-hook` to include corrections to its own staging. Filters and hooks
+run again for a new commit.
 
 ### How it works
 
 Two pieces:
 
-- **`skills/commit/SKILL.md`** — the model's side: read the diff, group changes,
+- **[Commit workflow](skills/commit/workflow.md)** — the model's side: read the diff, group changes,
   write a conventional-commit message, scan for a genuine TIL, and call the
   script.
 - **`scripts/commit/commit.sh`** — the deterministic guard. Reads the message
@@ -251,6 +307,20 @@ to the plugin. From here on, type `/jig:version` and `/jig:commit`.
 If you once ran the commit skill from your user-level skills directory at
 `~/.claude/skills/commit-with-til`, delete that directory after installing, so
 `/jig:commit` is the one commit path.
+
+## Adding a skill
+
+1. Put the shared instructions in `skills/<name>/workflow.md` and the
+   deterministic engine under `scripts/<name>/`.
+2. In that skill folder, point `SKILL.md` and `codex/SKILL.md` at the same
+   workflow. Limit the differences to arguments, preflight, paths and
+   permissions. Add `./skills/<name>/codex/` to the `skills` array in
+   `.codex-plugin/plugin.json`.
+3. Set `disable-model-invocation: true` in Claude frontmatter and
+   `policy.allow_implicit_invocation` to `false` in
+   `codex/agents/openai.yaml`. Add an engine test and run `./scripts/check.sh`
+   from the marketplace root. CI checks both skill sets, their shared
+   references and matching plugin versions. No generation step is needed.
 
 ## License
 
