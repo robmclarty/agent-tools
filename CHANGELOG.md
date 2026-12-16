@@ -6,6 +6,12 @@ This project uses [Semantic Versioning](https://semver.org/). The version tracks
 the catalog itself — each listed plugin is versioned independently in its own
 repository or npm package.
 
+## 0.7.0
+
+- Install `jig@robmclarty` in Codex and invoke `$jig:commit` or `$jig:version`. Both skills share their workflows and scripts with Claude Code and use the same `.claude/version.json` and optional `.claude/version.md`
+- `jig` now leaves unrelated staged files out of commits and stops before combining staged and unstaged edits to the same file
+- CI checks both marketplaces, matching plugin versions and explicit-only invocation on both platforms
+
 ## 0.6.0
 
 - `jig` 0.2.0: `version` and `commit-with-til` are now one plugin, `jig`, installed as `jig@robmclarty` and invoked as `/jig:version` and `/jig:commit`. The release engine, the commit script, their tests, and the config template moved byte-identical with history following, so neither skill behaves differently and every repo's `.claude/version.json` works as it did
