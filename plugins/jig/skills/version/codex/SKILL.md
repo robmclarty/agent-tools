@@ -1,6 +1,6 @@
 ---
 name: version
-description: Cut a major, minor or patch release using .claude/version.json, initialize that configuration or repair version skew.
+description: Cut a release using .claude/version.json, the next version or a candidate for it, as a dry run first if you like. Also tags a release that was committed by hand, writes that configuration, checks it and repairs version skew.
 ---
 
 Accept only these arguments after `$jig:version` from the user's request:

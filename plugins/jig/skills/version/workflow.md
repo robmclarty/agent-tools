@@ -1,9 +1,17 @@
 # Version workflow
 
-The engine makes a release in calls of its own. `plan` has run already, as the preflight, and
-never runs again: use its one result and the repository settings in it. You write the
-changelog's text and then call `finish` and `push`. Your entrypoint says how to call the
-engine. Branch on the plan's mode:
+A release takes three calls of the engine, with your words between the first and the second:
+
+- `plan` has run already and never runs again. It checked everything, then wrote the new
+  version and a changelog section that waits for its text. Use its one result.
+- `finish` checks the section, runs the repo's own check, commits and tags.
+- `push` sends what the config asks for.
+
+`abort` takes the place of `finish` when a release is called off. Your entrypoint says how to
+call the engine. It makes every commit, tag and push itself, so no git command that changes
+anything is yours to run.
+
+Branch on the plan's `mode`. All but `usage` have their steps below, under that name:
 
 - `mode: "planned"` — every check passed, every configured version file has been rewritten
   to the new version, and the changelog has a section for it that waits for its text.
@@ -15,7 +23,7 @@ engine. Branch on the plan's mode:
 - `mode: "doctor"` — nothing written: `findings` say where the config doesn't fit the repo.
 - `mode: "usage"` — nothing written. Relay `message`, offer the arguments in `candidates`
   with the version each leads to (`patch` → `1.2.4`), and stop.
-- `mode: "error"` — stop and follow the error instructions below.
+- `mode: "error"` — a check failed. "Steps — error" says what to do about each kind.
 
 On `planned` the JSON states every fact of the release, so work none of them out again:
 
@@ -39,16 +47,11 @@ On `planned` the JSON states every fact of the release, so work none of them out
 
 ## Steps — planned
 
-1. **Parse the engine JSON from preflight.** Branch on `mode`: `error` → "Steps —
-   error"; `dry-run` → "Steps — dry-run"; `tagged` → "Steps — tagged"; `confirm` → "Steps —
-   confirm"; `repair-skew` → "Steps — repair-skew"; `init` → "Steps — init"; `doctor`
-   → "Steps — doctor"; `usage` → stop, as above; `planned` → continue.
-
-2. **Note any skew.** A file in `files[]` that is `skewed` was out of step and has been
+1. **Note any skew.** A file in `files[]` that is `skewed` was out of step and has been
    aligned as part of this release. Put that in the final report (it's a heads-up, not an
    error).
 
-3. **Read the commits.** `commits` is what the release is made of, newest first, without
+2. **Read the commits.** `commits` is what the release is made of, newest first, without
    merges, earlier releases and what the config keeps out (`excluded` counts the last).
    Each has its `subject` and `body`, its `type` and `scope` where the subject is
    conventional, and `section_hint`, the section that type usually belongs in. The hint
@@ -69,11 +72,11 @@ On `planned` the JSON states every fact of the release, so work none of them out
    version is less, call `abort`, show the commit and ask, as under "Steps — confirm". Don't
    ask for the first release, or once the user has passed `--allow-breaking`.
 
-4. **Heed the repo's notes.** When `notes` is non-null it holds repo-specific workflow
+3. **Heed the repo's notes.** When `notes` is non-null it holds repo-specific workflow
    guidance (CI publish gates, why verify is skipped, etc.) that the config can't express.
    Fold it into the remaining steps, especially verify and publish.
 
-5. **Write what the changelog section still needs.** The engine has put the section where it
+4. **Write what the changelog section still needs.** The engine has put the section where it
    belongs, under a heading that CI finds the notes by. Edit only below that heading, and
    leave it, its place and the rest of the file as they are. `changelog.marker` says what is
    missing; replace that line with it. When it's null the engine has listed the commits
@@ -123,7 +126,7 @@ On `planned` the JSON states every fact of the release, so work none of them out
    the commits show to be reverted or replaced, and name each one you dropped when you print
    the section. Then delete the marker.
 
-6. **Print the finished section back to the user** as a fenced `markdown` code block — the
+5. **Print the finished section back to the user** as a fenced `markdown` code block — the
    entire block, verbatim, as it now stands in the changelog. This is their one chance to
    read the prose in isolation before it's committed. Continue automatically after printing
    (no wait for confirmation); if the user wants changes, they'll interrupt. When
@@ -132,7 +135,7 @@ On `planned` the JSON states every fact of the release, so work none of them out
    The repo's notes may ask for a change to another file, like a date in a roadmap. Make it
    only in a file that `settings.extraFiles` names.
 
-7. **Call `finish`.** It checks the section, runs `settings.verify`, and commits and tags
+6. **Call `finish`.** It checks the section, runs `settings.verify`, and commits and tags
    exactly the release's files. That check can take minutes: allow the call ten. Branch on
    its `mode`:
 
@@ -149,10 +152,10 @@ On `planned` the JSON states every fact of the release, so work none of them out
    - `error` → "Steps — error".
 
    **If the user calls the release off before that,** call `abort`. It puts every file back as
-   it was before `plan`.
+   it was before `plan` and answers `aborted`.
 
-8. **Call `push`.** When `push.confirm` in the answer to `finish` is true, first tell the user
-   exactly what the push triggers (use the notes from step 4 — e.g. a tag push that starts a
+7. **Call `push`.** When `push.confirm` in the answer to `finish` is true, first tell the user
+   exactly what the push triggers (use the notes from step 3 — e.g. a tag push that starts a
    CI npm publish) and ask; if they decline, stop here with the commit and the tag local. The
    engine sends the branch, then the tag, whichever the config asks for. Branch on its `mode`:
 
@@ -164,8 +167,8 @@ On `planned` the JSON states every fact of the release, so work none of them out
      a push or delete a tag to get past it.
    - `error` → "Steps — error".
 
-9. **Report.** Old version, new version (both from the plan), commit SHA, tag name (if
-   any), number of commits summarized, any skew that was healed (from step 2), and
+8. **Report.** Old version, new version (both from the plan), commit SHA, tag name (if
+   any), number of commits summarized, any skew that was healed (from step 1), and
    push/publish status including any manual follow-up the notes describe (e.g. a CI
    approval step). End with every line of `push.follow_ups`.
 
@@ -176,8 +179,8 @@ the release's heading. Nothing was written, so there is nothing to edit, finish 
 
 Tell the user what the release would be: `old` → `new`, its `tag`, each file that would
 change, and whether it would be pushed. If a body says in other words that it breaks something
-and this version is less than that needs (step 3 above), say so: the release would stop there.
-Then print its section. Where that has a marker, draft the missing text as step 5 above says,
+and this version is less than that needs (step 2 above), say so: the release would stop there.
+Then print its section. Where that has a marker, draft the missing text as step 4 above says,
 in your reply alone. Stop there: the release is an invocation of its own, the same arguments
 without `--dry-run`.
 
@@ -187,7 +190,7 @@ The user asked for a tag and no new version. The engine found the commit that re
 current one, `sha`, and gave it the `tag` it lacked. Report both, and show `section`, the
 notes that CI finds for that tag. When it's null there are none, so say that.
 
-Then go on with steps 8 and 9 above: `push` in this answer says what it says in the one to
+Then go on with steps 7 and 8 above: `push` in this answer says what it says in the one to
 `finish`. The report has one version in it and no commits to count.
 
 ## Steps — confirm
@@ -259,8 +262,8 @@ The engine emitted a detection report: `existing`, `candidates`, `markers`, `cha
 
 4. **Propose, then write.** Show the drafted JSON (and, if there's workflow prose that
    can't be declarative — CI approval gates, a reasoned "no verify needed" — a drafted
-   `.claude/version.md`). On approval, write them. This is the one interactive step in
-   the plugin: config generation is judgment, so the user signs off.
+   `.claude/version.md`). On approval, write them. A config is a judgment, so the user signs
+   off on it.
 
 5. **Wrap up.** If a bespoke skill was migrated, recommend deleting its directory
    and offer to do it. Suggest `doctor` next, to hold the new config against the repo, then

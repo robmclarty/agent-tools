@@ -1,10 +1,11 @@
 // Holds the skill's words to the engine: what the workflow reads from an answer has to be in
-// one, and the line that starts a release in Claude Code has to run.
+// one, every answer has to have its place in the workflow, the line that starts a release in
+// Claude Code has to run, and what changes a repository stays the engine's to do.
 // (plugins/jig/__tests__/installed.test.mjs runs the one that Codex gets.)
 
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { readFileSync } from 'node:fs';
+import { readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
@@ -53,6 +54,34 @@ test('every name that the workflow reads from a release is in the answers', (t) 
   const left = names(FINISHED, /`(push\.\w+)`/g);
   assert.ok(left.length > 0, 'the workflow names what is left to do');
   assert.deepEqual(left.filter((path) => at(finished, path) === undefined), []);
+});
+
+test('the workflow says what to do with every answer and every error of the engine', () => {
+  const engine_files = ['release.mjs', ...readdirSync(join(PLUGIN, 'scripts/version/lib')).map((name) => join('lib', name))];
+  const source = engine_files.map((name) => readFileSync(join(PLUGIN, 'scripts/version', name), 'utf8')).join('\n');
+  const modes = [...source.matchAll(/\bmode: ([^,}\n]+)/g)].flatMap(([, value]) => [...value.matchAll(/'([\w-]+)'/g)].map(([, mode]) => mode));
+  const errors = [...source.matchAll(/\brefuse\(\s*'(\w+)'/g)].map(([, type]) => type);
+  assert.ok(modes.includes('planned') && modes.includes('pushed') && errors.includes('dirty_tree'), 'the engine names its answers');
+  const workflow = read_skill('workflow.md');
+  const told = (name) => workflow.includes(`\`${name}\``) || workflow.includes(`\`mode: "${name}"\``);
+  assert.deepEqual([...new Set([...modes, ...errors])].filter((name) => !told(name)), []);
+});
+
+// Fenced or in a line, a piece of code is something to run or to read.
+const code_in = (text) => [...text.matchAll(/```[^\n]*\n(.*?)```|`([^`\n]+)`/gs)].map(([, block, span]) => block ?? span);
+
+for (const name of ['SKILL.md', 'codex/SKILL.md', 'workflow.md']) {
+  test(`${name} has no git command that writes`, () => {
+    const verbs = code_in(read_skill(name)).flatMap((code) => [...code.matchAll(/\bgit (?:-\S+ )*([\w-]+)/g)].map(([, verb]) => verb));
+    assert.deepEqual(verbs.filter((verb) => !['diff', 'log', 'rev-parse', 'show'].includes(verb)), []);
+  });
+}
+
+test('Claude Code grants the engine, reading, editing and `git show`, and nothing else', () => {
+  const [, granted] = read_skill('SKILL.md').match(/^allowed-tools: (.+)$/m);
+  assert.deepEqual(granted.split(', '), [
+    'Read', 'Edit', 'Bash(node ${CLAUDE_PLUGIN_ROOT}/scripts/version/release.mjs*)', 'Bash(git show*)',
+  ]);
 });
 
 test("Claude Code's own line starts a release, and the skill may run it", (t) => {
