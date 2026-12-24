@@ -8,7 +8,9 @@ Accept only these arguments after `$jig:version` from the user's request:
 - `major`, `minor` or `patch`, alone or followed by `--pre` and a name like `rc`,
   which is letters, digits and hyphens only
 - `pre`, alone or followed by such a name
-- `release`, `init` or `--repair-skew`, alone
+- `release`, alone
+- `--allow-breaking` after any of these, only when the user typed it
+- `init` or `--repair-skew`, alone
 
 Otherwise show them and stop before running anything.
 
@@ -19,6 +21,9 @@ Resolve [the engine](../../../scripts/version/release.mjs) and, for init, the
 Find the target repository root with `git rev-parse --show-toplevel` in the
 user's workspace. Stop if unavailable. Use that target root as the working
 directory for every command and repository edit. Respect native approvals.
+
+When `.claude/version.json` has `pushTag`, `upToDate` or `remoteTagCheck` on, a release asks
+the remote before it writes anything: request network access for that one command.
 
 Run the engine **exactly once**. Substitute the quoted absolute engine path
 and the validated literal argument, with each further word in quotes of its own

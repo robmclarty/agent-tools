@@ -1,0 +1,119 @@
+// What can stop a release, all of it asked before the first file is written.
+//
+// Each check returns when nothing is in the way and refuses when something is. The ones that
+// ask a remote come last, and only where the config wants them. They read what the remote has
+// and fetch nothing, so a refusal leaves the refs alone as well as the files.
+
+import { execFileSync } from 'node:child_process';
+import { existsSync, readFileSync } from 'node:fs';
+import { join, resolve } from 'node:path';
+import { ask_git, git } from './git.mjs';
+import { refuse } from './refusal.mjs';
+import { is_enough, step_between } from './semver.mjs';
+
+const NETWORK_TIMEOUT = 20_000;
+
+export function check_tree(root) {
+  let status;
+  try {
+    status = git(root, ['status', '--porcelain']).trimEnd();
+  } catch (err) {
+    refuse('runtime', `git status failed: ${err.message}`);
+  }
+  if (status === '') return;
+  refuse(
+    'dirty_tree',
+    `working tree is not clean — refusing to bump.\n` +
+      `  a release commit must contain only the version bump + CHANGELOG.\n` +
+      `  uncommitted changes:\n${status.split('\n').map((l) => `  ${l}`).join('\n')}`,
+  );
+}
+
+export function check_branch(root, branch) {
+  if (branch === null) return;
+  const current = ask_git(root, ['symbolic-ref', '--short', 'HEAD']);
+  if (current === branch) return;
+  refuse('wrong_branch', `releases are made from \`${branch}\`, and this is ${current ? `\`${current}\`` : 'a detached HEAD'}.`);
+}
+
+export function check_driver(root, driver) {
+  if (driver === null || existsSync(resolve(root, driver))) return;
+  refuse('config', `driver script not found: ${driver}`);
+}
+
+// `versions` are the ones the targets hold, in the same order.
+export function check_skew(skew, targets, versions) {
+  if (skew === 'heal' || versions.every((version) => version === versions[0])) return;
+  const lines = targets.map(({ rel }, i) => `  ${versions[i]}  ${rel}`);
+  refuse('skew', `the version files disagree, and this repository's config says to stop then:\n${lines.join('\n')}`);
+}
+
+export function check_tag(root, tag) {
+  const commit = ask_git(root, ['log', '-1', '--no-show-signature', '--format=%h %s', `refs/tags/${tag}`]);
+  if (commit === null) return;
+  refuse('tag_exists', `the tag ${tag} exists already, on ${commit}.`);
+}
+
+// CI takes a release's notes from the first heading that matches, so of two sections for one
+// version only one is ever read.
+export function check_heading(root, path, anchor) {
+  const file = join(root, path);
+  if (!existsSync(file)) return;
+  const lines = readFileSync(file, 'utf8').split('\n');
+  const at = lines.findIndex((line) => anchor.test(line));
+  if (at === -1) return;
+  refuse(
+    'heading_exists',
+    `${path} has a section for this version already, at line ${at + 1}: ${lines[at]}\n` +
+      'If it was written ahead of the release, rename it to `## Unreleased` and commit that: the release then promotes it.',
+  );
+}
+
+// ---------------------------------------------------------------- the remote
+
+function ask_remote(root, remote, ref) {
+  try {
+    return execFileSync('git', ['ls-remote', remote, ref], {
+      cwd: root,
+      encoding: 'utf8',
+      timeout: NETWORK_TIMEOUT,
+      stdio: ['ignore', 'pipe', 'pipe'],
+      env: { ...process.env, GIT_TERMINAL_PROMPT: '0' },
+    }).trim();
+  } catch (err) {
+    return refuse('network', `couldn't ask ${remote} for ${ref}: ${err.stderr?.trim() || err.message}`);
+  }
+}
+
+// `up_to_date` names a remote branch that this one has to contain, like `origin/main`.
+export function check_level(root, up_to_date) {
+  if (up_to_date === null) return;
+  const [remote, ...branch] = up_to_date.split('/');
+  const [sha] = ask_remote(root, remote, `refs/heads/${branch.join('/')}`).split('\t');
+  if (sha === '') {
+    refuse('config', `\`preflight.upToDate\` is ${up_to_date}, and ${remote} has no branch \`${branch.join('/')}\`.`);
+  }
+  // A commit that was never fetched is one this branch doesn't contain, and git fails on it
+  // the same way.
+  if (ask_git(root, ['merge-base', '--is-ancestor', sha, 'HEAD']) !== null) return;
+  refuse('behind_remote', `${up_to_date} has commits that this branch doesn't. Pull them first.`);
+}
+
+export function check_remote_tag(root, tag) {
+  if (ask_git(root, ['remote', 'get-url', 'origin']) === null) return;
+  if (ask_remote(root, 'origin', `refs/tags/${tag}`) === '') return;
+  refuse('tag_exists', `the tag ${tag} exists already on origin, though not here.`);
+}
+
+// ---------------------------------------------------------------- a breaking change
+
+// What to ask when commits say they break something and the version doesn't say so. Null when
+// there is nothing to ask. `last` is the last final release, null before the first.
+export function breaking_question({ last, next, commits, pre_one }) {
+  const breaking = commits.filter((commit) => commit.breaking);
+  if (last === null || breaking.length === 0) return null;
+  const required = last.major > 0 ? 'major' : pre_one;
+  const requested = step_between(last, next);
+  if (is_enough(requested, required)) return null;
+  return { reason: 'breaking', required, requested, commits: breaking.map(({ sha, subject }) => ({ sha, subject })) };
+}

@@ -154,13 +154,9 @@ export function write_target_version(target, new_version) {
 }
 
 export function run_driver(root, driver, new_version) {
-  const abs = resolve(root, driver);
-  if (!existsSync(abs)) {
-    refuse('config', `driver script not found: ${driver}`);
-  }
   let out;
   try {
-    out = execFileSync(abs, [new_version], { cwd: root, encoding: 'utf8' });
+    out = execFileSync(resolve(root, driver), [new_version], { cwd: root, encoding: 'utf8' });
   } catch (err) {
     refuse('runtime', `driver ${driver} failed (exit ${err.status ?? '?'}):\n${err.stderr ?? err.message}`);
   }

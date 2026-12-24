@@ -34,7 +34,21 @@ for (const [line, expected] of Object.entries(FORMS)) {
   });
 }
 
-for (const line of ['minor --pre', 'minor rc', 'minor --pre rc 2', 'pre beta 2', 'release minor', '--pre rc', 'patch --repair-skew', 'init minor', 'Minor']) {
+test('--allow-breaking goes with any release', () => {
+  assert.equal(parse_args(['minor']).allow_breaking, false);
+  for (const line of ['minor --allow-breaking', '--allow-breaking minor', 'minor --pre rc --allow-breaking', 'release --allow-breaking']) {
+    const { request, allow_breaking } = parse_args(line.split(' '));
+    assert.ok(request, line);
+    assert.equal(allow_breaking, true, line);
+  }
+});
+
+const NONSENSE = [
+  'minor --pre', 'minor rc', 'minor --pre rc 2', 'pre beta 2', 'release minor', '--pre rc', 'patch --repair-skew',
+  'init minor', 'init --allow-breaking', '--allow-breaking', 'Minor',
+];
+
+for (const line of NONSENSE) {
   test(`\`${line}\` makes no sense`, () => {
     const { error, ...rest } = parse_args(line.split(' '));
     assert.equal(typeof error, 'string');

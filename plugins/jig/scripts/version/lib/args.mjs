@@ -1,21 +1,20 @@
-// What the user typed after the skill's name: `{ request }` for a release, which is what
-// `next_version` takes, `{ mode }` for what isn't one, or `{ error }`.
+// What the user typed after the skill's name: `{ request, allow_breaking }` for a release,
+// where `request` is what `next_version` takes, `{ mode }` for what isn't one, or `{ error }`.
 
 const BUMPS = ['patch', 'minor', 'major'];
 const ALONE = { init: 'init', '--repair-skew': 'repair-skew' };
-const FORMS = 'patch|minor|major [--pre <name>], pre [<name>], release, --repair-skew, or init';
+const FORMS = '(patch|minor|major [--pre <name>] | pre [<name>] | release) [--allow-breaking] | --repair-skew | init';
 
 export function parse_args(args) {
-  if (args.length === 0) return { error: `no arguments — expected ${FORMS}.` };
-
   const alone = args.find((a) => Object.hasOwn(ALONE, a));
   if (alone) return args.length === 1 ? { mode: ALONE[alone] } : { error: `\`${alone}\` takes no other arguments.` };
 
-  const request = read_request(args);
-  return request.error ? request : { request };
+  const request = read_request(args.filter((a) => a !== '--allow-breaking'));
+  return request.error ? request : { request, allow_breaking: args.includes('--allow-breaking') };
 }
 
 function read_request([form, ...rest]) {
+  if (form === undefined) return { error: `no release named (expected ${FORMS}).` };
   if (BUMPS.includes(form)) {
     if (rest.length === 0) return { bump: form };
     if (rest.length === 2 && rest[0] === '--pre') return { bump: form, pre: rest[1] };

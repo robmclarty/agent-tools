@@ -4,7 +4,7 @@
 {
   // Where versions live. The FIRST entry is authoritative — the version is read
   // from it. Every other entry is force-written to the new version on each bump
-  // (self-healing: a lagging secondary file gets fixed and reported, not fatal).
+  // (see `skew` for what happens when one lags behind).
   "targets": [
     // JSON file, dot-path key. Covers package.json, plugin.json ("version"),
     // marketplace.json ("metadata.version"), deno.json, composer.json, …
@@ -26,6 +26,19 @@
     { "glob": "packages/*/package.json", "type": "json", "key": "version" },
     { "glob": "packages/*/src/version.ts", "type": "regex", "match": "export const version = '{semver}';" }
   ],
+
+  // A secondary file that disagrees with the first: "heal" rewrites and reports it,
+  // "refuse" stops the release.
+  "skew": "heal",
+
+  // Checked before anything is written.
+  "preflight": {
+    "branch": null,                    // e.g. "main": the only branch to release from
+    "upToDate": null,                  // e.g. "origin/main": stop when it has commits
+                                       // that this branch doesn't
+    "remoteTagCheck": "auto"           // ask origin whether the tag exists: true, false,
+                                       // or "auto", which is when publish.pushTag is true
+  },
 
   // Optional escape hatch for repos too bespoke for declarative targets: a
   // repo-local script that receives the new version as $1, performs all writes,
@@ -53,9 +66,11 @@
                                        // { "perf": "Fixed", "docs": null }
   },
 
-  // Release candidates (`minor --pre rc`, `pre`, `release`). Enable them once the repo's
-  // CI publishes a tag with a `-` in it as a prerelease and not as the latest release.
+  // From 1.0.0 on, a breaking change needs a major bump, or the user's word.
   "semver": {
+    "preOneBreaking": "minor",         // the bump a breaking change needs before 1.0.0
+    // Release candidates (`minor --pre rc`, `pre`, `release`). Enable them once the
+    // repo's CI publishes a tag with a `-` in it as a prerelease, not as the latest.
     "prerelease": {
       "enabled": false,
       "ids": ["alpha", "beta", "rc"],  // the names in use; semver ranks them by spelling

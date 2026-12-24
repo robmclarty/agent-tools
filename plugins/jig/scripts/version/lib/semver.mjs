@@ -50,6 +50,16 @@ function compare_identifiers(a, b) {
   return a < b ? -1 : 1;
 }
 
+// How far one release is from another: the first of major, minor and patch that differs.
+export function step_between(from, to) {
+  return BUMPS.find((part) => from[part] !== to[part]) ?? null;
+}
+
+// Whether a step is at least as large as another.
+export function is_enough(step, required) {
+  return BUMPS.indexOf(step) <= BUMPS.indexOf(required);
+}
+
 function bump(version, type) {
   const { major, minor, patch } = version;
   if (type === 'major') return { major: major + 1, minor: 0, patch: 0, pre: [] };

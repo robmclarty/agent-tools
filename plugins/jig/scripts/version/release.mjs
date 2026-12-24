@@ -10,14 +10,18 @@
  *     [--pre <name>]          → the first candidate for it, like 1.2.0-rc.1
  *   pre [<name>]              → the next candidate
  *   release                   → the release that the candidates were for
+ *     [--allow-breaking]      → with any of these: the user knows that a commit breaks
+ *                               something and wants this version all the same
  *   --repair-skew             → force-align every target to the authoritative
  *                               version without bumping; changes stay uncommitted
  *   init                      → no writes; sniff the repo and emit a detection
  *                               report the skill uses to draft the config
  *
- * Pre-flight (bump mode only): the working tree must be clean — a release
- * commit must contain only the bump + CHANGELOG; mixing in WIP is the bug
- * we're refusing to ship.
+ * Whatever can stop a release is checked before the first file is written:
+ * the tree, the branch and what the remote has, the version files, the tag and
+ * the changelog heading, and that there is something to release. Every answer
+ * but `bump` and `repair-skew` leaves the repository as it was. The exception is
+ * a driver that fails halfway.
  *
  * Always emits exactly one JSON object to stdout — the skill consumes this
  * directly. The `mode` field tells the caller what happened:
@@ -25,9 +29,13 @@
  *   { mode: 'bump',        old, new, since, since_kind, files: [...], changed_count, skew_healed,
  *                          changelog, settings, excluded, omitted, truncated, commits: [...] }
  *   { mode: 'repair-skew', old, new,        files: [...], changed_count, settings }
+ *   { mode: 'confirm',     reason, required, requested, old, new, commits: [...] }
  *   { mode: 'init',        root, existing, candidates, markers }
  *   { mode: 'usage',       message, candidates }
  *   { mode: 'error',       error_type, message }
+ *
+ * `confirm` is a question for the user: the version is only a `requested` bump, and
+ * `commits` that break something need a `required` one.
  *
  * `usage` means the arguments make no sense here. Its `candidates` are the ones that would,
  * each with the version it leads to.
@@ -70,15 +78,20 @@
  */
 
 import { parse_args } from './lib/args.mjs';
-import { read_changelog } from './lib/changelog.mjs';
+import { heading_anchor, read_changelog } from './lib/changelog.mjs';
 import { load_config, settings_for } from './lib/config.mjs';
-import { check_clean_tree, find_repo_root } from './lib/git.mjs';
+import { find_repo_root } from './lib/git.mjs';
 import { detect_repo } from './lib/init.mjs';
 import { previous_release } from './lib/markers.mjs';
+import {
+  breaking_question, check_branch, check_driver, check_heading, check_level, check_remote_tag, check_skew, check_tag,
+  check_tree,
+} from './lib/preflight.mjs';
 import { fit_range, read_range } from './lib/range.mjs';
 import { refuse } from './lib/refusal.mjs';
-import { next_version, parse_version } from './lib/semver.mjs';
+import { is_prerelease, next_version, parse_version } from './lib/semver.mjs';
 import { read_target_version, resolve_targets, run_driver, write_target_version } from './lib/targets.mjs';
+import { fill } from './lib/text.mjs';
 
 // The arguments that would work now, each with the version it leads to, so that nobody has to
 // work it out to offer them. Without a config that loads there are none, and the message the
@@ -106,41 +119,47 @@ function usage(root, message) {
   return { mode: 'usage', message, candidates: candidates_for(root) };
 }
 
-function plan_bump(root, request) {
-  const tree = check_clean_tree(root);
-  if (!tree.ok) {
-    if (tree.runtime_error) refuse('runtime', tree.runtime_error);
-    const lines = tree.dirty_files.map((l) => `  ${l}`).join('\n');
-    refuse(
-      'dirty_tree',
-      `working tree is not clean — refusing to bump.\n` +
-        `  a release commit must contain only the version bump + CHANGELOG.\n` +
-        `  uncommitted changes:\n${lines}`,
-    );
-  }
-
+function plan_bump(root, request, allow_breaking) {
+  check_tree(root);
   const config = load_config(root);
-  const { prerelease } = config.semver;
-  if ((request.pre !== undefined || request.release) && !prerelease.enabled) {
+  const { marker, preflight, publish, changelog, semver } = config;
+  if ((request.pre !== undefined || request.release) && !semver.prerelease.enabled) {
     refuse('prerelease_disabled', "this repository doesn't make release candidates. Set `semver.prerelease.enabled` in .claude/version.json once its CI handles their tags.");
   }
+  check_branch(root, preflight.branch);
+  check_driver(root, config.driver);
+
   const targets = resolve_targets(root, config);
-  // Read every target before writing any: a target that fails to parse or
-  // match must abort the bump with the tree untouched, not half-rewritten.
   const olds = targets.map((t) => read_target_version(t));
   const current = olds[0];
   if (parse_version(current) === null) {
     refuse('config', `${targets[0].rel} holds ${current}, which isn't a semantic version.`);
   }
-  const { version: next, error } = next_version(current, request, prerelease);
+  check_skew(config.skew, targets, olds);
+
+  const { version: next, error } = next_version(current, request, semver.prerelease);
   if (error) return usage(root, error);
-  const since = previous_release(root, config.marker, parse_version(next));
+  const version = parse_version(next);
+  const tag = fill(marker.tagName, { version: next });
+  if (marker.tag) check_tag(root, tag);
+  check_heading(root, changelog.path, heading_anchor(changelog, { version: next, tag }));
+
+  const since = previous_release(root, marker, version);
   const { commits, excluded } = read_range(root, since?.sha ?? null, config);
   if (commits.length === 0) {
     const start = since ? `the last one (${since.sha.slice(0, 9)})` : 'the first commit';
     const kept_out = excluded > 0 ? ` Commits kept out by \`range.exclude\`: ${excluded}.` : '';
     refuse('nothing_to_release', `there is nothing to release since ${start}.${kept_out}`);
   }
+
+  check_level(root, preflight.upToDate);
+  const asks_for_tag = preflight.remoteTagCheck === 'auto' ? publish.pushTag : preflight.remoteTagCheck;
+  if (marker.tag && asks_for_tag) check_remote_tag(root, tag);
+
+  // A candidate is measured against the last final release, like the release it's for.
+  const last = is_prerelease(version) ? previous_release(root, marker, { ...version, pre: [] }) : since;
+  const question = breaking_question({ last: last?.version ?? null, next: version, commits, pre_one: semver.preOneBreaking });
+  if (question !== null && !allow_breaking) return { mode: 'confirm', ...question, old: current, new: next };
 
   let files;
   if (config.driver) {
@@ -182,6 +201,7 @@ function repair_skew(root) {
   // No clean-tree requirement: repair is a recovery action and leaves its
   // changes uncommitted for review.
   const config = load_config(root);
+  check_driver(root, config.driver);
   const targets = resolve_targets(root, config);
   const olds = targets.map((t) => read_target_version(t));
   const current = olds[0];
@@ -216,11 +236,11 @@ function plan(args) {
   const root = find_repo_root();
   if (!root) refuse('runtime', 'not inside a git repository.');
 
-  const { error, mode, request } = parse_args(args);
+  const { error, mode, request, allow_breaking } = parse_args(args);
   if (error) return usage(root, error);
   if (mode === 'init') return detect_repo(root);
   if (mode === 'repair-skew') return repair_skew(root);
-  return plan_bump(root, request);
+  return plan_bump(root, request, allow_breaking);
 }
 
 function run([verb, ...args]) {

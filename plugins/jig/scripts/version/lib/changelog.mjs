@@ -1,7 +1,19 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { escape_regex, fill } from './text.mjs';
 
 export const UNRELEASED_RE = /^##\s+\[?unreleased\]?\s*$/i;
+
+// What CI looks for to find a release's notes: `changelog.extract`, or else the heading up to
+// its date. A version that ends the text has to end there in the file too, or 1.2.3 would
+// find 1.2.30 and 1.2.3-rc.1.
+export function heading_anchor({ heading, extract }, { version, tag }) {
+  if (extract !== null) {
+    return new RegExp(fill(extract, { version: escape_regex(version), tag: escape_regex(tag) }));
+  }
+  const text = fill(heading.split('{date}')[0].trimEnd(), { version, tag });
+  return new RegExp(`^${escape_regex(text)}${/[0-9A-Za-z]$/.test(text) ? '(?![0-9A-Za-z.+-])' : ''}`);
+}
 
 // The changelog's state as the skill needs it. `unreleased` is non-null when
 // the first `##` heading is an Unreleased section: its 1-based `line`, the

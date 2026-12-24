@@ -120,6 +120,9 @@ Then cut releases:
 /jig:version major     # 0.4.6 → 1.0.0
 ```
 
+A bare `/jig:version` lists the versions you could make. When a commit says it breaks
+something, a smaller bump than that needs is a question first; `--allow-breaking` answers it.
+
 Where `semver.prerelease.enabled` is set, cut release candidates on the way:
 
 ```shell
@@ -137,9 +140,12 @@ authoritative version without bumping; leaves changes uncommitted for review):
 
 ### What a release does
 
-1. The engine refuses a dirty tree (a release commit must contain only the bump
-   + changelog) and a release with nothing in it, then rewrites every configured
-   version target and reports the commits since the previous release.
+1. The engine checks everything that can stop a release before it writes a file:
+   a clean tree (a release commit must contain only the bump + changelog), the
+   branch, the version files, a tag or changelog section that exists already, and
+   that there is something to release. If a commit breaks something and the bump
+   doesn't say so, it asks first. Then it rewrites every configured version target
+   and reports the commits since the previous release.
 2. The skill summarizes those commits into a new changelog
    section, in the style your config selects, and prints it for you to see
    before it's written. If the changelog opens with an Unreleased section
@@ -162,8 +168,10 @@ has defaults.
 | `driver` | Escape hatch: a repo-local script that performs all writes for repos too bespoke to describe declaratively. The engine still owns semver math and release detection. |
 | `marker` | Release-marker convention — the commit message (`commit`), whether to tag (`tag`, which is on unless it's `false`), whether tags are authoritative for finding the previous release, and any `legacy` patterns still in history. |
 | `changelog` | `path`, `style` (`sections` \| `keep-a-changelog` \| `flat`), and an optional `linkRef` for keep-a-changelog link references. |
+| `skew` | What a secondary version file that disagrees means: `heal` (the default) rewrites and reports it, `refuse` stops the release. |
+| `preflight` | `branch` names the only branch to release from, `upToDate` a remote branch that must hold nothing new (`"origin/main"`), and `remoteTagCheck` says whether to ask `origin` for the tag: `"auto"` does when tags are pushed, so such a release needs a connection from the start, and `false` never does. |
 | `range` | Which commits the notes are drawn from: `exclude` lists patterns for subjects to leave out (`["^chore\\(plan\\):"]`; a breaking commit always stays), `typeMap` moves a conventional commit type to another section (`{ "perf": "Fixed" }`), and `bodies: false` hands over subjects alone. |
-| `semver` | `prerelease.enabled` allows release candidates: set it once the repo's CI treats their tags as such. `prerelease.ids` lists their names (`alpha`, `beta`, `rc`) and `prerelease.start` is the number of the first (`1`). |
+| `semver` | `preOneBreaking` is the bump a breaking change needs before 1.0.0 (`minor`). `prerelease.enabled` allows release candidates: set it once the repo's CI treats their tags as such. `prerelease.ids` lists their names (`alpha`, `beta`, `rc`) and `prerelease.start` is the number of the first (`1`). |
 | `verify` | A narrow command run on the (version + changelog) diff before staging. `null` for none. |
 | `publish` | `pushTag`, `pushBranch`, and `confirm` (ask first — set when a push triggers external machinery like a CI publish). |
 

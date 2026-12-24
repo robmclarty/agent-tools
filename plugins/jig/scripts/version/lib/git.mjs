@@ -24,15 +24,3 @@ export function ask_git(root, args) {
 export function find_repo_root() {
   return ask_git(process.cwd(), ['rev-parse', '--show-toplevel']);
 }
-
-export function check_clean_tree(root) {
-  let out;
-  try {
-    out = git(root, ['status', '--porcelain']);
-  } catch (err) {
-    return { ok: false, runtime_error: `git status failed: ${err.message}` };
-  }
-  const trimmed = out.trim();
-  if (trimmed === '') return { ok: true };
-  return { ok: false, dirty_files: trimmed.split('\n') };
-}

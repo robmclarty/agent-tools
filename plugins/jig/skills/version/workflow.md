@@ -3,6 +3,7 @@
 Use the single preflight result and the repository settings it contains. Never rerun the engine. Branch on mode:
 
 - `mode: "bump"` — every configured version file has been rewritten to the new version.
+- `mode: "confirm"` — nothing written: the engine has a question for the user.
 - `mode: "repair-skew"` — non-authoritative files realigned to the current version.
 - `mode: "init"` — nothing written; the JSON is a repo detection report.
 - `mode: "usage"` — nothing written. Relay `message`, offer the arguments in `candidates`
@@ -21,8 +22,8 @@ behavior, and `notes` (path to a repo-local `.claude/version.md`, or null).
 ## Steps — bump
 
 1. **Parse the engine JSON from preflight.** Branch on `mode`: `error` → "Steps —
-   error"; `repair-skew` → "Steps — repair-skew"; `init` → "Steps — init"; `usage` →
-   stop, as above; `bump` → continue.
+   error"; `confirm` → "Steps — confirm"; `repair-skew` → "Steps — repair-skew"; `init` →
+   "Steps — init"; `usage` → stop, as above; `bump` → continue.
 
 2. **Sanity-check the rewrite.** If `changed_count` is 0, the engine claimed success
    but rewrote nothing — stop and tell the user; don't commit. If `skew_healed` is
@@ -41,8 +42,15 @@ behavior, and `notes` (path to a repo-local `.claude/version.md`, or null).
      subjects before drafting: `git log --no-merges --format='%h %s' <since>..HEAD`, or
      without the range when `since` is null.
 
-   If a commit is `breaking`, or its body says in other words that it breaks something,
-   follow the breaking-change warning below before continuing.
+   A `breaking` commit belongs near the top of the notes, with what a reader has to change.
+   The engine marks one that says so in a set form, `feat!:` or a line that starts with
+   `BREAKING CHANGE:`, and has asked already where the version was too small for it.
+
+   **Read the bodies for a commit that says it in other words.** It needs a major from 1.0.0
+   on, and before that a minor or what `semver.preOneBreaking` in the config says. When this
+   version is less, `git restore` every path in `files[].rel`, show the commit and ask, as
+   under "Steps — confirm". Don't ask for the first release, or once the user has passed
+   `--allow-breaking`.
 
 4. **Read the repo notes if present.** If `settings.notes` is non-null, read that file —
    it holds repo-specific workflow guidance (CI publish gates, why verify is skipped,
@@ -169,6 +177,16 @@ behavior, and `notes` (path to a repo-local `.claude/version.md`, or null).
     push/publish status including any manual follow-up the notes describe (e.g. a CI
     approval step).
 
+## Steps — confirm
+
+`reason` is `breaking`: the commits in `commits` say they break something, `new` is only a
+`requested` bump from `old`, and such a change needs a `required` one. Nothing has been
+written.
+
+Show those commits and ask what the user wants: the `required` bump, or this version all the
+same. Then stop. The answer is an invocation of its own: the same arguments with `required`
+in place of the bump, or with `--allow-breaking` after them. Never choose for them.
+
 ## Steps — repair-skew
 
 The engine already realigned every version file to the authoritative current version
@@ -226,8 +244,8 @@ draft `.claude/version.json`, get it approved, write it.
 
 ## Steps — error
 
-A driver or write failure can leave partial changes. Report that possibility
-for those failures. Branch on `error_type`:
+Every check runs before the first write, so nothing was changed, unless a driver or a write
+failed halfway. Say so for those failures. Branch on `error_type`:
 
 - `dirty_tree` → a release commit must contain only the bump + changelog. Show the
   dirty files; suggest committing or stashing first; stop.
@@ -235,6 +253,13 @@ for those failures. Branch on `error_type`:
   doesn't hold a version where the config says. The tree was left untouched. Relay the
   message, which names the key or the file; suggest the version skill with `init` only
   when there is no config yet; stop.
+- `wrong_branch`, `behind_remote` → relay the message. The user switches branch or pulls;
+  stop.
+- `skew` → the version files disagree, and this repo's config says to stop then. Relay the
+  list; suggest a separate `--repair-skew` invocation, or a fix by hand; stop.
+- `tag_exists`, `heading_exists` → this version is out already, or somebody started it. Relay
+  the message. Never delete a tag or a section to get past it; stop.
+- `network` → the remote didn't answer. Relay the message; stop.
 - `nothing_to_release` → no commit since the last release, or only ones that the config
   keeps out. The tree was left untouched. Relay the message; stop.
 - `prerelease_disabled` → the user asked for a release candidate, and this repo's config
@@ -257,10 +282,6 @@ In every error case: no edits, no git operations, no retry.
 - **An Unreleased section** (`changelog.unreleased` non-null): promote it per step 5. A
   bespoke skill that drafted from commits may have hidden this habit; the engine's
   report, not the old skill's prose, says which case the repo is in.
-- **A commit says `BREAKING` or `!:` but the user asked for `patch`/`minor`.** Warn and
-  ask whether they meant `major` — never override silently. The bump already happened
-  on disk (preflight), so switching means `git restore` of `files[].rel` and
-  a separate invocation with `major`.
 - **Changelog exists but has no `# Changelog` heading.** Prepend the heading plus the
   new section; leave old content untouched.
 - **Verify fails (step 7).** The rollback branches on whether the changelog existed
