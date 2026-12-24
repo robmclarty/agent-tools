@@ -462,6 +462,42 @@ test('abort names the commit that took the release in, and works again once that
   assert.deepEqual(fingerprint(root), before);
 });
 
+test('abort names the commit that has the release in it, and not a later one to the same file', (t) => {
+  const root = repo_with(t);
+  const { new: version } = ready(root, 'patch');
+  git(root, 'commit', '-q', '-m', 'wip', 'package.json');
+  const taken = git(root, 'rev-parse', '--short', 'HEAD');
+  write(root, { 'package.json': { name: 'example', version, private: true } });
+  git(root, 'commit', '-q', '-m', 'build: keep it private', 'package.json');
+  const { message } = unchanged(root, 'abort');
+  assert.ok(message.includes(`${taken} "wip"`), message);
+});
+
+const NOT_IN_HEAD = {
+  'dropped by hand, whatever was committed after that': (root) => {
+    start_over(root);
+    commit(root, 'build: add a linter', {
+      files: { 'package.json': { name: 'example', version: '1.2.3', devDependencies: { linter: '^11.2.4' } } },
+    });
+  },
+  'committed as something else and reverted': (root) => {
+    git(root, 'commit', '-q', '-a', '-m', 'wip');
+    git(root, 'revert', '--no-edit', 'HEAD');
+  },
+};
+
+for (const [name, change] of Object.entries(NOT_IN_HEAD)) {
+  test(`abort forgets a release that was ${name}`, (t) => {
+    const root = repo_with(t);
+    ready(root, 'patch');
+    change(root);
+    const { files } = fingerprint(root);
+    assert.deepEqual(call(root, 'abort'), { mode: 'aborted', old: '1.2.3', new: '1.2.4', restored: [] });
+    assert.deepEqual(fingerprint(root).files, files);
+    assert.equal(fingerprint(root).state, null);
+  });
+}
+
 // ---------------------------------------------------------------- the plan's side of it
 
 test('a driver that fails halfway is undone', (t) => {

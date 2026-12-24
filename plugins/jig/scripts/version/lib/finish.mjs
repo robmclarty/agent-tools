@@ -7,7 +7,7 @@
 
 import { spawnSync } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
-import { join, normalize } from 'node:path';
+import { join } from 'node:path';
 import { extract_section, heading_anchor, read_changelog, section_problems, today } from './changelog.mjs';
 import { load_config } from './config.mjs';
 import { ask_git, attempt_git, current_branch, git, staged_paths, tail } from './git.mjs';
@@ -17,7 +17,7 @@ import { push_ahead } from './push.mjs';
 import { refuse } from './refusal.mjs';
 import { is_prerelease, parse_version } from './semver.mjs';
 import { read_state, sort_changes, undo_release, write_state } from './state.mjs';
-import { fill } from './text.mjs';
+import { escape_regex, fill } from './text.mjs';
 
 const list = (lines) => lines.map((line) => `  ${line}`).join('\n');
 
@@ -198,12 +198,15 @@ export function tag_only(root) {
   return { mode: 'tagged', ...release_facts(root, state, config, values) };
 }
 
-// The newest commit since the plan that took in some of the release's files, or null.
-function commit_that_took(root, state) {
-  const { own } = sort_changes(root, state);
-  const gone = state.paths.filter((path) => !own.includes(normalize(path)));
-  if (gone.length === 0) return null;
-  return ask_git(root, ['--literal-pathspecs', 'log', '-1', '--no-show-signature', '--format=%h "%s"', `${state.head}..HEAD`, '--', ...gone]) || null;
+// The newest commit since the plan that brought in some of the release, or null when none of it
+// is in HEAD. The new version tells: a commit can touch the same file for a reason of its own,
+// and one that was reverted has nothing in there any more.
+function commit_that_took(root, { head, new: version, paths }) {
+  const alone = new RegExp(`(?<![\\d.])${escape_regex(version)}(?![\\w.+-])`, 'g');
+  const count = (commit, path) => (ask_git(root, ['show', `${commit}:${path}`]) ?? '').match(alone)?.length ?? 0;
+  const taken = paths.filter((path) => count('HEAD', path) > count(head, path));
+  if (taken.length === 0) return null;
+  return ask_git(root, ['--literal-pathspecs', 'log', '-1', '--no-show-signature', '--format=%h "%s"', `-S${version}`, `${head}..HEAD`, '--', ...taken]) || null;
 }
 
 // Files can be put back. A commit is somebody's by then, and may hold more than the release.
@@ -216,7 +219,7 @@ export function abort(root) {
   }
   const commit = commit_that_took(root, state);
   if (commit !== null) {
-    refuse('no_plan', `${state.new}, or some of it, was committed in ${commit}, and \`abort\` takes no commit back. Undo that one by hand, and \`finish\` and \`abort\` both work again.`);
+    refuse('no_plan', `${state.new}, or some of it, was committed in ${commit}, and \`abort\` takes no commit back. Undo that one by hand, and then \`abort\` puts back what is left.`);
   }
   return { mode: 'aborted', old: state.old, new: state.new, restored: undo_release(root, state) };
 }
