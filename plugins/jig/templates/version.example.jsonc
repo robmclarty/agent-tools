@@ -104,6 +104,8 @@
     "extract": null,                   // what CI finds the notes by, when that isn't the
                                        // heading up to its date: "^## {version}\\b"
     "date": "local",                   // "local" | "utc"
+    "draft": "model",                  // "conventional": no prose, a bullet for each
+                                       // commit, from its subject
     "review": "print"                  // "pause": wait for an edit of the notes
   },
 

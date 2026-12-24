@@ -21,7 +21,7 @@ On `planned` the JSON states every fact of the release, so work none of them out
 - `changelog`, what was done to the file at its `path`: whether it `existed`, the `action`
   (`create`, `insert`, or `promote` when an Unreleased section became this release), the
   release's `heading` and the `line` it's on, and the `marker` that stands where text is
-  still missing.
+  still missing, or null.
 - `format`, what a section is made of: `sections`, `sectionStyle` and `lead`.
 - `settings`, the rest of the repo's config with defaults applied: the marker, the
   changelog's rules, the verify command, what to publish, and `notes` (path to a repo-local
@@ -67,7 +67,8 @@ On `planned` the JSON states every fact of the release, so work none of them out
 5. **Write what the changelog section still needs.** The engine has put the section where it
    belongs, under a heading that CI finds the notes by. Edit only below that heading, and
    leave it, its place and the rest of the file as they are. `changelog.marker` says what is
-   missing; replace that line with it.
+   missing; replace that line with it. When it's null the engine has listed the commits
+   itself, which is what this repo wants: change nothing and go on.
 
    **`<!-- version:draft -->`: write the body from `commits`,** in the sections that
    `format.sections` names, in that order. `format.sectionStyle` says how they look:

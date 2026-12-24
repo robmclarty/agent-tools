@@ -2,10 +2,12 @@
 // of it.
 //
 // The engine writes everything but the prose. Where that belongs it leaves a marker, one line
-// that says which of the two jobs is left.
+// that says which of the two jobs is left. A repository that wants a list of its commits
+// instead of prose gets that from the engine as well.
 
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
+import { classify } from './range.mjs';
 import { parse_version } from './semver.mjs';
 import { escape_regex, fill } from './text.mjs';
 
@@ -106,6 +108,35 @@ export function place_section(text, { heading, kind, body }, { preamble, unrelea
     ? placed('promote', above, [heading, ...written, '', MARKERS.review], lines.slice(second), MARKERS.review)
     : placed('promote', above, drafted, lines.slice(second), left);
 }
+
+// ---------------------------------------------------------------- the body
+
+function bullet({ subject, body, breaking }) {
+  const { summary } = classify(subject, body);
+  return `${breaking ? '**Breaking:** ' : ''}${summary.slice(0, 1).toUpperCase()}${summary.slice(1)}`;
+}
+
+// A body that is the commits themselves, for a repository that wants a list and no prose. One
+// bullet for each, oldest first, without its type and scope. A repository without sections
+// gets the features first, then the fixes, then the rest.
+export function list_commits(commits, { sections, sectionStyle }) {
+  const all = [...commits].reverse();
+  if (sectionStyle === 'none' || sections.length === 0) {
+    const kind = ({ type }) => (type === 'feat' || type === 'fix' ? type : 'rest');
+    return ['feat', 'fix', 'rest'].flatMap((each) => all.filter((commit) => kind(commit) === each))
+      .map((commit) => `- ${bullet(commit)}`).join('\n');
+  }
+  const elsewhere = sections.includes('Changed') ? 'Changed' : sections.at(-1);
+  const groups = sections
+    .map((section) => [section, all.filter(({ section_hint }) => (section_hint ?? elsewhere) === section)])
+    .filter(([, members]) => members.length > 0);
+  if (sectionStyle === 'labels') {
+    return groups.flatMap(([section, members]) => members.map((commit) => `- **${section}:** ${bullet(commit)}`)).join('\n');
+  }
+  return groups.map(([section, members]) => `### ${section}\n\n${members.map((commit) => `- ${bullet(commit)}`).join('\n')}`).join('\n\n');
+}
+
+// ---------------------------------------------------------------- link references
 
 // A link reference for the release, above the last one's, or at the end as the first.
 export function add_reference(text, version, url) {

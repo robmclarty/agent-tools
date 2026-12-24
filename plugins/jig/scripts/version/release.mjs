@@ -58,7 +58,8 @@
  * Unreleased section (`## Unreleased` or keep-a-changelog's `## [Unreleased]`): that
  * section is the release then, since a repo that keeps one writes its entries as it
  * goes. `heading` is on `line`, and CI finds the notes by it. `marker` is the line to
- * replace with what is still missing. `format` is what a drafted section is made of.
+ * replace with what is still missing, or null when the engine wrote the body itself.
+ * `format` is what a drafted section is made of.
  *
  * Version targets come from config:
  *   targets[]  — static; the FIRST entry is authoritative (read from), the rest
@@ -81,7 +82,7 @@
 
 import { parse_args } from './lib/args.mjs';
 import {
-  add_reference, heading_anchor, place_section, read_changelog, render_heading, today, write_changelog,
+  add_reference, heading_anchor, list_commits, place_section, read_changelog, render_heading, today, write_changelog,
 } from './lib/changelog.mjs';
 import { load_config, settings_for } from './lib/config.mjs';
 import { find_repo_root } from './lib/git.mjs';
@@ -172,7 +173,8 @@ function plan_release(root, request, allow_breaking) {
   const question = breaking_question({ last: last?.version ?? null, next: version, commits, pre_one: semver.preOneBreaking });
   if (question !== null && !allow_breaking) return { mode: 'confirm', ...question, old: current, new: next };
 
-  const { text, action, line, marker: left } = place_section(existing, { heading, kind, body: null }, changelog);
+  const body = changelog.draft === 'conventional' ? list_commits(commits, changelog) : null;
+  const { text, action, line, marker: left } = place_section(existing, { heading, kind, body }, changelog);
   const files = write_versions(root, config, targets, olds, next);
   write_changelog(root, changelog.path, changelog.linkRef === null ? text : add_reference(text, next, fill(changelog.linkRef, values)));
   return {
