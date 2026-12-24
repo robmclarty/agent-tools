@@ -30,7 +30,7 @@ const TMP = realpathSync(tmpdir());
 
 // Git sees what a test sets up and nothing else: not the settings of whoever runs the
 // tests, not the GIT_* variables a hook exports, and no repository above the scratch one.
-const ENV = {
+export const ENV = {
   ...Object.fromEntries(Object.entries(process.env).filter(([key]) => !key.startsWith('GIT_'))),
   HOME: join(TMP, 'jig-no-home'),
   XDG_CONFIG_HOME: join(TMP, 'jig-no-home'),
