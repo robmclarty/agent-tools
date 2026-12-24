@@ -205,6 +205,22 @@ test('tag_exists: a tag made since the plan is not moved, and finish ends well o
   assert.equal(sha(root, 'v1.2.4'), sha(root));
 });
 
+// The tag is made while `finish` waits to be called, or while it checks.
+for (const [when, verify] of [['before finish', null], ['while the check runs', 'git tag v1.2.4']]) {
+  test(`tag_exists: a tag made ${when} is seen ahead of the commit, and abort puts every file back`, (t) => {
+    const root = repo_with(t, { verify });
+    const before = fingerprint(root);
+    ready(root, 'patch');
+    if (verify === null) git(root, 'tag', 'v1.2.4');
+    const { error_type, message } = call(root, 'finish');
+    assert.equal(error_type, 'tag_exists', message);
+    assert.match(message, /Nothing is committed/);
+    assert.equal(call(root, 'abort').mode, 'aborted');
+    git(root, 'tag', '-d', 'v1.2.4');
+    assert.deepEqual(fingerprint(root), before);
+  });
+}
+
 const heading = ({ changelog }) => changelog.heading;
 const PROBLEMS = {
   'the marker is still there': [() => {}, /marker/],
@@ -332,6 +348,39 @@ test('commit_failed: a hook that turns the commit down is heard once, and finish
   assert.equal(call(root, 'finish').mode, 'finished');
 });
 
+// What can still go wrong with the tag once the commit is made, and how it's put right.
+const LATE = {
+  tag_exists: [
+    (root) => write(root, { '.git/hooks/post-commit': '#!/bin/sh\ngit tag v1.2.4 HEAD~1\n' }),
+    (root) => git(root, 'tag', '-d', 'v1.2.4'),
+  ],
+  runtime: [
+    (root) => {
+      git(root, 'config', 'tag.gpgSign', 'true');
+      git(root, 'config', 'gpg.program', 'false');
+    },
+    (root) => git(root, 'config', 'tag.gpgSign', 'false'),
+  ],
+};
+
+for (const [type, [spoil, put_right]] of Object.entries(LATE)) {
+  test(`${type}: a release that only lacks its tag stays committed, and abort says so`, (t) => {
+    const root = repo_with(t);
+    ready(root, 'patch');
+    spoil(root);
+    const { error_type, message } = call(root, 'finish');
+    assert.equal(error_type, type, message);
+    assert.match(message, /is committed as [\s\S]*, `finish` makes it\.$/);
+    const released = sha(root);
+    const left = unchanged(root, 'abort');
+    assert.equal(left.error_type, 'no_plan');
+    assert.ok(left.message.includes(`1.2.4 is committed as ${released.slice(0, 9)}`), left.message);
+    put_right(root);
+    assert.equal(call(root, 'finish').sha, released);
+    assert.equal(sha(root, 'v1.2.4'), released);
+  });
+}
+
 // ---------------------------------------------------------------- abort
 
 // How far each release got before it was called off.
@@ -388,6 +437,29 @@ test('abort does not undo a release that is committed', (t) => {
   const { error_type, message } = unchanged(root, 'abort');
   assert.equal(error_type, 'no_plan');
   assert.match(message, /1\.2\.4 is committed/);
+});
+
+test('abort knows a release that was committed by hand, with nothing recorded of it', (t) => {
+  const root = repo_with(t);
+  ready(root, 'patch');
+  git(root, 'commit', '-q', '-a', '-m', 'v1.2.4');
+  assert.match(unchanged(root, 'abort').message, /1\.2\.4 is committed/);
+  assert.equal(call(root, 'finish').mode, 'finished');
+});
+
+test('abort names the commit that took the release in, and works again once that is undone', (t) => {
+  const root = repo_with(t);
+  const before = fingerprint(root);
+  ready(root, 'patch');
+  git(root, 'commit', '-q', '-m', 'wip', 'package.json');
+  const taken = sha(root);
+  git(root, 'commit', '-q', '--allow-empty', '-m', 'fix: order rows');
+  const { error_type, message } = unchanged(root, 'abort');
+  assert.equal(error_type, 'no_plan');
+  assert.ok(message.includes(`${git(root, 'rev-parse', '--short', taken)} "wip"`), message);
+  git(root, 'reset', '-q', '--soft', 'HEAD~2');
+  assert.deepEqual(call(root, 'abort').restored, ['CHANGELOG.md', 'package.json']);
+  assert.deepEqual(fingerprint(root), before);
 });
 
 // ---------------------------------------------------------------- the plan's side of it

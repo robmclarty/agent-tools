@@ -83,10 +83,11 @@ export function check_versions(root, config) {
   return { targets, versions };
 }
 
-export function check_tag(root, tag) {
+// `way_on` is for a release that is half made: what can still be done with it.
+export function check_tag(root, tag, way_on = '') {
   const commit = ask_git(root, ['log', '-1', '--no-show-signature', '--format=%h %s', `refs/tags/${tag}`]);
   if (commit === null) return;
-  refuse('tag_exists', `the tag ${tag} exists already, on ${commit}.`);
+  refuse('tag_exists', `the tag ${tag} exists already, on ${commit}.${way_on}`);
 }
 
 // A release whose heading CI can't find goes out without its notes, and nothing says so.

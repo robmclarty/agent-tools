@@ -7,7 +7,7 @@
 
 import { spawnSync } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { join, normalize } from 'node:path';
 import { extract_section, heading_anchor, read_changelog, section_problems, today } from './changelog.mjs';
 import { load_config } from './config.mjs';
 import { ask_git, attempt_git, current_branch, git, staged_paths, tail } from './git.mjs';
@@ -21,10 +21,12 @@ import { fill } from './text.mjs';
 
 const list = (lines) => lines.map((line) => `  ${line}`).join('\n');
 
-// Whether the release commit is there already.
-function is_committed(root, { head, subject }) {
-  const [parent, says] = git(root, ['log', '-1', '--no-show-signature', '--format=%P%n%s']).split('\n');
-  return parent === head && says === subject;
+// The release commit, or null while there is none. A run that was cut off right after it, and
+// somebody who made it by hand, leave one that isn't recorded.
+function committed_sha(root, { sha, head, subject }) {
+  if (sha !== undefined) return sha;
+  const [now, parent, says] = git(root, ['log', '-1', '--no-show-signature', '--format=%H%n%P%n%s']).split('\n');
+  return parent === head && says === subject ? now : null;
 }
 
 // A plan is for one commit, on one branch.
@@ -38,6 +40,11 @@ function check_place(root, { head, branch }) {
     const name = (each) => (each === null ? 'a detached HEAD' : `\`${each}\``);
     refuse('head_moved', `the release was planned on ${name(branch)}, and this is ${name(here)} now. Switch back and call \`finish\` again, or call \`abort\`.`);
   }
+}
+
+// Somebody can make the tag after the plan too, and once there's a commit it's late to hear it.
+function check_tag_free(root, { tag }) {
+  if (tag !== null) check_tag(root, tag, ' Nothing is committed. `finish` goes on once that tag is gone, and `abort` calls the release off.');
 }
 
 // What each of these files holds, byte for byte, or null for one that isn't there.
@@ -68,6 +75,7 @@ function run_check(root, command) {
 // Commit the release's files and nothing else. Returns why not, or null when it's done.
 function commit_release(root, state, { changelog, verify }, anchor) {
   check_place(root, state);
+  check_tag_free(root, state);
   const { own, strays } = sort_changes(root, state);
   if (strays.length > 0) {
     refuse('dirty_tree', `a release commit must contain only the release, and these changes aren't part of it:\n${list(strays)}`);
@@ -82,13 +90,14 @@ function commit_release(root, state, { changelog, verify }, anchor) {
   if (verify !== null) {
     const before = contents_of(root, own);
     const failure = run_check(root, verify);
-    if (failure === null && is_committed(root, state)) return null; // another call was faster
+    if (failure === null && committed_sha(root, state) !== null) return null; // another call was faster
     check_place(root, state);
     if (failure !== null) {
       undo_release(root, state);
       return { mode: 'verify_failed', command: verify, ...failure };
     }
     check_unmoved(root, own, before);
+    check_tag_free(root, state);
   }
 
   git(root, ['--literal-pathspecs', 'add', '--', ...own]);
@@ -96,14 +105,18 @@ function commit_release(root, state, { changelog, verify }, anchor) {
   return output === null ? null : { mode: 'commit_failed', output };
 }
 
-function make_tag(root, tag, sha) {
+// `again` is the call that makes the tag once nothing is in its way any more.
+function make_tag(root, { tag, sha }, again) {
+  if (tag === null) return;
   const commit = ask_git(root, ['rev-parse', '--verify', '-q', `refs/tags/${tag}^{commit}`]);
   if (commit === sha) return;
   if (commit !== null) {
-    refuse('tag_exists', `the release is committed as ${sha.slice(0, 9)}, and the tag ${tag} is on ${commit.slice(0, 9)} already.`);
+    refuse('tag_exists', `the release is committed as ${sha.slice(0, 9)}, and the tag ${tag} is on ${commit.slice(0, 9)} already. Once that one is gone, ${again} makes it.`);
   }
   const output = attempt_git(root, ['tag', '-a', tag, '-m', tag, sha]);
-  if (output !== null) refuse('runtime', `the release is committed as ${sha.slice(0, 9)}, and git couldn't make the tag ${tag}:\n${output}`);
+  if (output !== null) {
+    refuse('runtime', `the release is committed as ${sha.slice(0, 9)}, and git couldn't make the tag ${tag}:\n${output}\nOnce that is settled, ${again} makes it.`);
+  }
 }
 
 // What the config's templates take for a release.
@@ -116,12 +129,9 @@ function notes_in(root, sha, changelog, values) {
   return extract_section(ask_git(root, ['show', `${sha}:${changelog.path}`]) ?? '', heading_anchor(changelog, values));
 }
 
-// A release that is committed gets its tag and is left for `push`. Returns what there is to
-// say about it.
-function settle(root, state, { publish, changelog }, values) {
+// What there is to say of a release that is committed and tagged, and what `push` will do.
+function release_facts(root, state, { publish, changelog }, values) {
   const { sha, tag } = state;
-  if (tag !== null) make_tag(root, tag, sha);
-  write_state(root, state);
   return {
     sha,
     tag,
@@ -139,12 +149,15 @@ export function finish(root) {
   const config = load_config(root);
   const values = values_for(state.new, state.date, config.marker);
 
-  if (state.sha === undefined && !is_committed(root, state)) {
+  if (committed_sha(root, state) === null) {
     const stopped = commit_release(root, state, config, heading_anchor(config.changelog, values));
     if (stopped !== null) return stopped;
   }
-  const sha = state.sha ?? git(root, ['rev-parse', 'HEAD']).trim();
-  return { mode: 'finished', ...settle(root, { ...state, sha }, config, values) };
+  // Written down before anything else can go wrong: from here on there's nothing to put back.
+  const committed = { ...state, sha: state.sha ?? git(root, ['rev-parse', 'HEAD']).trim() };
+  write_state(root, committed);
+  make_tag(root, committed, '`finish`');
+  return { mode: 'finished', ...release_facts(root, committed, config, values) };
 }
 
 // The tag goes on the newest commit that marks the current version. Without one the last
@@ -169,14 +182,30 @@ export function tag_only(root) {
   }
   check_remote(root, config, values.tag);
   const state = { branch: current_branch(root), new: current, tag: values.tag, date: values.date, sha };
-  return { mode: 'tagged', ...settle(root, state, config, values) };
+  make_tag(root, state, '`--tag-only`');
+  write_state(root, state);
+  return { mode: 'tagged', ...release_facts(root, state, config, values) };
 }
 
+// The newest commit since the plan that took in some of the release's files, or null.
+function commit_that_took(root, state) {
+  const { own } = sort_changes(root, state);
+  const gone = state.paths.filter((path) => !own.includes(normalize(path)));
+  if (gone.length === 0) return null;
+  return ask_git(root, ['--literal-pathspecs', 'log', '-1', '--no-show-signature', '--format=%h "%s"', `${state.head}..HEAD`, '--', ...gone]) || null;
+}
+
+// Files can be put back. A commit is somebody's by then, and may hold more than the release.
 export function abort(root) {
   const state = read_state(root);
   if (state === null) refuse('no_plan', 'no release is planned here, so there is nothing to undo.');
-  if (state.sha !== undefined) {
-    refuse('no_plan', `${state.new} is committed as ${state.sha.slice(0, 9)}, so it's no longer a plan that can be undone.`);
+  const sha = committed_sha(root, state);
+  if (sha !== null) {
+    refuse('no_plan', `${state.new} is committed as ${sha.slice(0, 9)}, and \`abort\` takes no commit back. \`finish\` makes a tag that is missing, and \`push\` sends the release. To call it off, undo that commit and its tag by hand.`);
+  }
+  const commit = commit_that_took(root, state);
+  if (commit !== null) {
+    refuse('no_plan', `${state.new}, or some of it, was committed in ${commit}, and \`abort\` takes no commit back. Undo that one by hand, and \`finish\` and \`abort\` both work again.`);
   }
   return { mode: 'aborted', old: state.old, new: state.new, restored: undo_release(root, state) };
 }

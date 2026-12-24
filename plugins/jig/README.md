@@ -304,7 +304,7 @@ What it did, or why it didn't, is the object's `mode`:
 | `plan` and one of the others | `init`, `doctor`, `tagged` or `repair-skew`. |
 | `finish` | `finished`. `invalid_changelog` when the section isn't ready, with what to mend. `verify_failed` when the check found something, and then the release's files are back as they were. `commit_failed` when a hook or Git turned the commit down, and then it's all still staged. |
 | `push` | `pushed`. `push_skipped` when there's nothing to send, or no `origin`. `push_failed` when some of it didn't get through; call it again once the cause is gone. |
-| `abort` | `aborted`: the release's files are back as they were before `plan`. |
+| `abort` | `aborted`: the release's files are back as they were before `plan`. A commit that has the release in it stays, and you hear which one it is. |
 | any of them | `error`, with an `error_type` for a script and a `message` for a person. |
 
 It requires recent Node and a Git repository. All modes except `init`
