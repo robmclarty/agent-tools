@@ -1,6 +1,7 @@
-// Example .claude/version.json — reference for `/version init` and hand-authoring.
-// The real config must be strict JSON (no comments). Every section except `targets`
-// is optional; the defaults shown are what the engine applies when a key is omitted.
+// Example .claude/version.json — reference for `/jig:version init` and hand-authoring.
+// The real config must be strict JSON (no comments). Only `targets` is required, and the
+// ones here are examples. Every other key is optional and shown at its default, which is
+// what the engine applies when the key is omitted.
 {
   // Where versions live. The FIRST entry is authoritative — the version is read
   // from it. Every other entry is force-written to the new version on each bump
@@ -19,13 +20,12 @@
     { "type": "regex", "path": "src/main.odin", "match": "VERSION :: \"{semver}\"" }
   ],
 
-  // Optional: glob rules whose matches join the lockstep set (monorepos).
+  // Glob rules whose matches join the lockstep set (monorepos), e.g.
+  //   { "glob": "packages/*/package.json", "type": "json", "key": "version" },
+  //   { "glob": "packages/*/src/version.ts", "type": "regex", "match": "export const version = '{semver}';" }
   // A discovered file that exists but doesn't match its pattern fails loudly —
   // existing declares intent to participate. `*` matches within one segment.
-  "discover": [
-    { "glob": "packages/*/package.json", "type": "json", "key": "version" },
-    { "glob": "packages/*/src/version.ts", "type": "regex", "match": "export const version = '{semver}';" }
-  ],
+  "discover": [],
 
   // A secondary file that disagrees with the first: "heal" rewrites and reports it,
   // "refuse" stops the release.
@@ -45,7 +45,7 @@
   // prints changed paths (one per line), exits non-zero on failure. targets[0]
   // is still required as the read-only authoritative source; the engine still
   // owns semver math, previous-release detection, and the JSON contract.
-  // "driver": "./scripts/bump-driver.sh",
+  "driver": null,                      // e.g. "./scripts/bump-driver.sh"
 
   // Release-marker convention. Drives BOTH the release commit message and how
   // the engine finds the previous release (the changelog range boundary).
@@ -120,8 +120,8 @@
   "verify": null,
 
   "publish": {
-    "pushTag": false,                  // git push origin vX.Y.Z after tagging
-    "pushBranch": false,               // git push origin HEAD
+    "pushTag": false,                  // send the tag to origin
+    "pushBranch": false,               // send the branch first, up to the release commit
     "confirm": false,                  // ask first (set true when a push triggers CI
                                        // machinery like an npm publish)
     "followUps": []                    // lines to end the report with, e.g.

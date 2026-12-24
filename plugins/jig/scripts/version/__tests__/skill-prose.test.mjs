@@ -1,7 +1,8 @@
 // Holds the skill's words to the engine: what the workflow reads from an answer has to be in
 // one, every answer has to have its place in the workflow, the line that starts a release in
 // Claude Code has to run, and what changes a repository stays the engine's to do.
-// (plugins/jig/__tests__/installed.test.mjs runs the one that Codex gets.)
+// (plugins/jig/__tests__/installed.test.mjs runs the one that Codex gets.) The same goes for
+// the README and the config template: what they show has to be what the engine takes.
 
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
@@ -9,12 +10,25 @@ import { readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { ENV, engine, fill_section, release, scratch_repo } from './helpers/repo.mjs';
+import { parse_args } from '../lib/args.mjs';
+import { expand_config, unknown_keys } from '../lib/config.mjs';
+import { ENV, commit, engine, fill_section, release, scratch_repo, write } from './helpers/repo.mjs';
 
 const PLUGIN = fileURLToPath(new URL('../../..', import.meta.url));
 const PACKAGE = { type: 'json', path: 'package.json', key: 'version' };
 
 const read_skill = (name) => readFileSync(join(PLUGIN, 'skills/version', name), 'utf8');
+const README = readFileSync(join(PLUGIN, 'README.md'), 'utf8');
+
+// Every `mode` and `error_type` that the engine has a word for.
+const SOURCE = ['release.mjs', ...readdirSync(join(PLUGIN, 'scripts/version/lib')).map((name) => join('lib', name))]
+  .map((name) => readFileSync(join(PLUGIN, 'scripts/version', name), 'utf8')).join('\n');
+const MODES = [...new Set([...SOURCE.matchAll(/\bmode: ([^,}\n]+)/g)]
+  .flatMap(([, value]) => [...value.matchAll(/'([\w-]+)'/g)].map(([, mode]) => mode)))];
+const ERRORS = [...new Set([...SOURCE.matchAll(/\brefuse\(\s*'(\w+)'/g)].map(([, type]) => type))];
+
+// Fenced or in a line, a piece of code is something to run or to read.
+const code_in = (text) => [...text.matchAll(/```[^\n]*\n(.*?)```|`([^`\n]+)`/gs)].map(([, block, span]) => block ?? span);
 
 // The names in the steps of a release: a path like `settings.changelog.path`, or a word with an
 // underscore in it, wherever in the answer that may be. From the step that calls `finish` on,
@@ -57,18 +71,11 @@ test('every name that the workflow reads from a release is in the answers', (t) 
 });
 
 test('the workflow says what to do with every answer and every error of the engine', () => {
-  const engine_files = ['release.mjs', ...readdirSync(join(PLUGIN, 'scripts/version/lib')).map((name) => join('lib', name))];
-  const source = engine_files.map((name) => readFileSync(join(PLUGIN, 'scripts/version', name), 'utf8')).join('\n');
-  const modes = [...source.matchAll(/\bmode: ([^,}\n]+)/g)].flatMap(([, value]) => [...value.matchAll(/'([\w-]+)'/g)].map(([, mode]) => mode));
-  const errors = [...source.matchAll(/\brefuse\(\s*'(\w+)'/g)].map(([, type]) => type);
-  assert.ok(modes.includes('planned') && modes.includes('pushed') && errors.includes('dirty_tree'), 'the engine names its answers');
+  assert.ok(MODES.includes('planned') && MODES.includes('pushed') && ERRORS.includes('dirty_tree'), 'the engine names its answers');
   const workflow = read_skill('workflow.md');
   const told = (name) => workflow.includes(`\`${name}\``) || workflow.includes(`\`mode: "${name}"\``);
-  assert.deepEqual([...new Set([...modes, ...errors])].filter((name) => !told(name)), []);
+  assert.deepEqual([...MODES, ...ERRORS].filter((name) => !told(name)), []);
 });
-
-// Fenced or in a line, a piece of code is something to run or to read.
-const code_in = (text) => [...text.matchAll(/```[^\n]*\n(.*?)```|`([^`\n]+)`/gs)].map(([, block, span]) => block ?? span);
 
 for (const name of ['SKILL.md', 'codex/SKILL.md', 'workflow.md']) {
   test(`${name} has no git command that writes`, () => {
@@ -98,4 +105,56 @@ test("Claude Code's own line starts a release, and the skill may run it", (t) =>
   const { status, stdout, stderr } = spawnSync('sh', ['-c', command], { cwd: root, encoding: 'utf8', env: ENV });
   assert.equal(status, 0, stderr);
   assert.equal(JSON.parse(stdout).new, '1.3.0');
+});
+
+// ---------------------------------------------------------------- the README and the template
+
+test('the README has every argument that the engine takes and every answer that it gives', () => {
+  const [, forms] = parse_args(['nonsense']).error.match(/\(expected (.+)\)\.$/);
+  const words = [...forms.replace(/<\w+>/g, '').matchAll(/(?:--)?[a-z][a-z-]*/g)].map(([word]) => word);
+  assert.ok(words.includes('patch') && words.includes('--dry-run'), 'the engine names its arguments');
+  const told = code_in(README).flatMap((code) => code.split(/\s+/));
+  assert.deepEqual([...words, ...MODES].filter((word) => !told.includes(word)), []);
+});
+
+const CONFIGS = [...README.matchAll(/```json\n(.*?)```/gs)].map(([, block]) => JSON.parse(block));
+
+test('every config in the README loads, and has no key that nothing reads', () => {
+  assert.ok(CONFIGS.length > 0, 'the README has configs');
+  for (const config of CONFIGS) {
+    expand_config(config);
+    assert.deepEqual(unknown_keys(config), []);
+  }
+});
+
+test('the template shows every key at its default', () => {
+  const template = readFileSync(join(PLUGIN, 'templates/version.example.jsonc'), 'utf8');
+  const config = JSON.parse(template.replace(/("(?:[^"\\]|\\.)*")|\/\/.*/g, (_, string = '') => string));
+  assert.deepEqual(config, expand_config({ targets: config.targets }));
+});
+
+test("the README's way from a version skill of your own works step by step", (t) => {
+  // The repository that it describes, a fix after its last release.
+  const root = scratch_repo(t, {
+    files: {
+      'package.json': { name: 'example', version: '1.2.3' },
+      '.claude/skills/version/SKILL.md': 'Bump package.json, commit, tag and push the tag.\n',
+      'CHANGELOG.md': '# Changelog\n\n## [1.2.3] - 2026-01-02\n\n### Added\n\n- Start.\n',
+    },
+    commits: [{ subject: 'chore: release 1.2.3', tag: 'v1.2.3' }, 'fix: quote names'],
+  });
+  const [, walk] = README.match(/\n### From a version skill of your own\n(.*?)\n### /s);
+  const [, config] = walk.match(/```json\n(.*?)```/s);
+
+  const found = engine(root, 'init').out;
+  assert.equal(found.existing.bespoke_skill, '.claude/skills/version/SKILL.md');
+  assert.equal(found.changelog.heading, expand_config(JSON.parse(config)).changelog.heading);
+
+  write(root, { '.claude/version.json': config });
+  assert.deepEqual(engine(root, 'doctor').out.findings, []);
+
+  assert.equal(engine(root, 'patch', '--dry-run').out.error_type, 'dirty_tree');
+  commit(root, 'chore: move to jig');
+  const { out } = engine(root, 'patch', '--dry-run');
+  assert.deepEqual([out.mode, out.new, out.tag, out.commits.length], ['dry-run', '1.2.4', 'v1.2.4', 2], out.message);
 });

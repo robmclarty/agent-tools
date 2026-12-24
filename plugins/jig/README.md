@@ -53,6 +53,8 @@ namespaced skill name in the prompt.
 | `/jig:version init` | `$jig:version init` |
 | `/jig:version --repair-skew` | `$jig:version --repair-skew` |
 
+Whatever `/jig:version` takes [below](#version), `$jig:version` takes too.
+
 To update from GitHub, run `codex plugin marketplace upgrade robmclarty` then
 `codex plugin add jig@robmclarty`. For Claude Code, run
 `claude plugin marketplace update robmclarty` then `claude plugin update jig@robmclarty`.
@@ -142,6 +144,7 @@ Where `semver.prerelease.enabled` is set, cut release candidates on the way:
 ```shell
 /jig:version minor --pre rc   # 1.1.0 → 1.2.0-rc.1
 /jig:version pre              # 1.2.0-rc.1 → 1.2.0-rc.2
+/jig:version pre rc           # 1.2.0-beta.3 → 1.2.0-rc.1
 /jig:version release          # 1.2.0-rc.2 → 1.2.0
 ```
 
@@ -184,6 +187,10 @@ last commit, if the changelog has a section for that version, and otherwise noth
 4. The engine pushes the branch, then the tag, whichever your config asks for, after
    the skill has asked you if it says to. It sends what the release made and nothing
    that came later, and without an `origin` it leaves it at that.
+
+Claude Code lets the skill call the engine without asking you, until your next message. So
+when a release has waited for you on the way, for an answer or an edit, it may ask before
+the call that comes after.
 
 ### Configuration
 
@@ -284,8 +291,20 @@ node "$JIG_ROOT/scripts/version/release.mjs" plan patch           # bump; JSON s
 node "$JIG_ROOT/scripts/version/release.mjs" finish               # commit and tag it, once its section is written
 node "$JIG_ROOT/scripts/version/release.mjs" push                 # send the branch and the tag, per config
 node "$JIG_ROOT/scripts/version/release.mjs" abort                # or put every file back
+node "$JIG_ROOT/scripts/version/release.mjs" plan --tag-only      # tag a release that has none
 node "$JIG_ROOT/scripts/version/release.mjs" plan --repair-skew   # realign targets, no bump
 ```
+
+What it did, or why it didn't, is the object's `mode`:
+
+| Call | `mode` |
+|---|---|
+| `plan` and a release | `planned`, or `dry-run` when you asked for one. `confirm` when a commit breaks something that the version doesn't say. `usage` when no release fits what you typed, with the versions you could make. |
+| `plan` and one of the others | `init`, `doctor`, `tagged` or `repair-skew`. |
+| `finish` | `finished`. `invalid_changelog` when the section isn't ready, with what to mend. `verify_failed` when the check found something, and then the release's files are back as they were. `commit_failed` when a hook or Git turned the commit down, and then it's all still staged. |
+| `push` | `pushed`. `push_skipped` when there's nothing to send, or no `origin`. `push_failed` when some of it didn't get through; call it again once the cause is gone. |
+| `abort` | `aborted`: the release's files are back as they were before `plan`. |
+| any of them | `error`, with an `error_type` for a script and a `message` for a person. |
 
 It requires recent Node and a Git repository. All modes except `init`
 require `.claude/version.json`.
@@ -365,6 +384,50 @@ TIL: not all UTC offsets are whole hours — IST is +05:30, Nepal is +05:45
 
 ## Migrating
 
+### From a version skill of your own
+
+Say a repo has its own skill in `.claude/skills/version/`. It bumps `package.json`, commits
+`chore: release 1.2.3`, tags that `v1.2.3` and pushes the tag, which starts a publish. The
+changelog has headings like `## [1.2.3] - 2026-01-02`. Your skill is `/version` and jig's is
+`/jig:version`, so they can sit side by side until you're sure.
+
+1. **Write the config.** `/jig:version init` reads your skill, the changelog, the history
+   and the release workflow, and proposes something like this:
+
+   ```json
+   {
+     "targets": [{ "type": "json", "path": "package.json", "key": "version" }],
+     "marker": { "commit": "chore: release {version}" },
+     "changelog": { "style": "keep-a-changelog" },
+     "publish": { "pushTag": true, "confirm": true }
+   }
+   ```
+
+   It writes nothing until you agree.
+2. **Check it.** `/jig:version doctor` holds the config against the repo. Settle
+   [what it finds](#what-doctor-finds) and run it again, until it finds nothing.
+3. **Try it.** Commit the config, because a release starts from a clean tree. Then
+   `/jig:version patch --dry-run` says what 1.2.4 would be, with its tag, its files and its
+   section, and changes nothing. Hold that against your last release.
+4. **Switch.** Delete `.claude/skills/version/`, unless `init` did that for you, and commit.
+   `/jig:version patch` makes the release.
+
+To go back, restore that folder from Git and delete `.claude/version.json`.
+
+### From jig 0.2.0
+
+Every config loads as it is. Read these three, then run `/jig:version doctor` in each repo:
+
+- **Tags are on unless a config turns them off.** One that says nothing about `marker.tag`
+  made none before, and makes them now. Set it to `false` where you want none.
+- **A release stops before it changes a file** when there's nothing new to release, or its
+  tag or changelog section exists already. When a commit breaks something that the bump
+  doesn't say, you're asked first.
+- **A release that pushes its tag needs a connection from the start,** to ask `origin`
+  whether that tag exists. `"preflight": { "remoteTagCheck": false }` turns that off.
+
+### From the `version` and `commit-with-til` plugins
+
 jig replaces the separate `version` and `commit-with-til` plugins, which this
 marketplace no longer lists. Do the whole swap in one sitting: once the old
 entries are gone from the catalog, a half-done swap leaves a skill with no
@@ -376,9 +439,10 @@ source.
 /plugin install jig@robmclarty
 ```
 
-Change no repo config. Every repo's `.claude/version.json` and `.claude/version.md`
-stay where they are and mean what they did; those files belong to the repo, not
-to the plugin. From here on, type `/jig:version` and `/jig:commit`.
+Every repo's `.claude/version.json` and `.claude/version.md` stay where they are;
+those files belong to the repo, not to the plugin. What changed [since jig
+0.2.0](#from-jig-020) goes for them too. From here on, type `/jig:version` and
+`/jig:commit`.
 
 If you once ran the commit skill from your user-level skills directory at
 `~/.claude/skills/commit-with-til`, delete that directory after installing, so
