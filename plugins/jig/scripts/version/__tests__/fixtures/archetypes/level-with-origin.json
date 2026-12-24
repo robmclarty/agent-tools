@@ -1,0 +1,14 @@
+{
+  "targets": [{ "type": "json", "path": "package.json", "key": "version" }],
+  "preflight": { "upToDate": "origin/main" },
+  "changelog": {
+    "style": "flat",
+    "lead": "optional",
+    "unreleased": { "keepEmpty": false, "reconcile": "commits-win" }
+  },
+  "verify": "pnpm check",
+  "publish": {
+    "pushTag": true,
+    "followUps": ["Push main so {tag} sits on the branch.", "Approve the paused publish run."]
+  }
+}

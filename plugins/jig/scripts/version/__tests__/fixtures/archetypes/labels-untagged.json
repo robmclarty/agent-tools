@@ -1,0 +1,10 @@
+{
+  "targets": [{ "type": "json", "path": "package.json", "key": "version" }],
+  "marker": { "commit": "chore: release {version}", "tag": false },
+  "changelog": {
+    "heading": "## [{version}] - {date}",
+    "sections": ["Added", "Changed", "Fixed", "Removed"],
+    "sectionStyle": "labels",
+    "preamble": "# Changelog\n\nEvery change that somebody who uses this would notice.\n"
+  }
+}

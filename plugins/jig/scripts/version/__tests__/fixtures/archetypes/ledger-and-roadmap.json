@@ -1,0 +1,13 @@
+{
+  "targets": [
+    { "type": "json", "path": "package.json", "key": "version" },
+    { "type": "regex", "path": "src/cli.ts", "match": "export const version = \"{semver}\";" }
+  ],
+  "skew": "refuse",
+  "marker": { "commit": "chore(release): v{version}", "tagAuthoritative": true },
+  "range": { "exclude": ["^chore\\(plan\\):", "^chore\\(core\\): (start|finish)"] },
+  "changelog": { "heading": "## {version} — {date}", "lead": "optional" },
+  "extraFiles": ["docs/roadmap.md"],
+  "verify": "pnpm check --only test,links,docs,spell --bail",
+  "publish": { "pushTag": true }
+}

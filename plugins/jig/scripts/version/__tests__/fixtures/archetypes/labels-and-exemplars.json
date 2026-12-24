@@ -1,0 +1,14 @@
+{
+  "targets": [
+    { "type": "json", "path": "package.json", "key": "version" },
+    { "type": "json", "path": ".claude-plugin/plugin.json", "key": "version" }
+  ],
+  "marker": { "commit": "chore: release {version}" },
+  "changelog": {
+    "heading": "## [{version}] - {date}",
+    "sections": ["Added", "Changed", "Fixed", "Removed"],
+    "sectionStyle": "labels",
+    "review": "pause"
+  },
+  "publish": { "pushTag": true, "pushBranch": true, "confirm": true }
+}

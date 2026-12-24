@@ -1,0 +1,11 @@
+{
+  "targets": [{ "type": "json", "path": "package.json", "key": "version" }],
+  "marker": { "tagAuthoritative": true },
+  "changelog": {
+    "style": "keep-a-changelog",
+    "sections": ["Added", "Changed", "Fixed", "Internal"],
+    "preamble": "# Changelog\n\nThe format is based on Keep a Changelog.\n"
+  },
+  "verify": "pnpm check --only docs,links,spell --bail",
+  "publish": { "pushTag": true }
+}

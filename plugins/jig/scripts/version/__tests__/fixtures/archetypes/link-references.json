@@ -1,0 +1,15 @@
+{
+  "targets": [
+    { "type": "json", "path": "package.json", "key": "version" },
+    { "type": "json", "path": ".claude-plugin/plugin.json", "key": "version" }
+  ],
+  "marker": { "tagAuthoritative": true },
+  "changelog": {
+    "style": "keep-a-changelog",
+    "sections": ["Added", "Changed", "Fixed", "Internal"],
+    "unreleased": { "keepEmpty": false, "reconcile": "commits-win" },
+    "linkRef": "https://www.npmjs.com/package/example/v/{version}"
+  },
+  "verify": "pnpm check",
+  "publish": { "pushTag": true }
+}

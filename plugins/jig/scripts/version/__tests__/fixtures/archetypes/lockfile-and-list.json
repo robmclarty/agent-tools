@@ -1,0 +1,9 @@
+{
+  "targets": [
+    { "type": "json", "path": "package.json", "key": "version" },
+    { "type": "json", "path": "package-lock.json", "key": "version" },
+    { "type": "json", "path": "package-lock.json", "key": ["packages", "", "version"] }
+  ],
+  "marker": { "tag": false },
+  "changelog": { "style": "flat", "draft": "conventional" }
+}

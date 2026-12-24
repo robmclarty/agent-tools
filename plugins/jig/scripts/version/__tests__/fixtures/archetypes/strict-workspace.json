@@ -1,0 +1,11 @@
+{
+  "targets": [{ "type": "json", "path": "package.json", "key": "version" }],
+  "discover": [
+    { "glob": "packages/*/package.json", "type": "json", "key": "version" },
+    { "glob": "packages/*/src/version.ts", "type": "regex", "match": "export const version = '{semver}';" }
+  ],
+  "skew": "refuse",
+  "changelog": { "initialHeading": "## v{version} — initial release" },
+  "verify": "pnpm check --only docs,links,spell --bail",
+  "publish": { "pushTag": true }
+}
