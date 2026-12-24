@@ -421,7 +421,7 @@ To go back, restore that folder from Git and delete `.claude/version.json`.
 
 ### From jig 0.2.0
 
-Every config loads as it is. Read these three, then run `/jig:version doctor` in each repo:
+Every config loads as it is. Read these five, then run `/jig:version doctor` in each repo:
 
 - **Tags are on unless a config turns them off.** One that says nothing about `marker.tag`
   made none before, and makes them now. Set it to `false` where you want none.
@@ -430,6 +430,11 @@ Every config loads as it is. Read these three, then run `/jig:version doctor` in
   doesn't say, you're asked first.
 - **A release that pushes its tag needs a connection from the start,** to ask `origin`
   whether that tag exists. `"preflight": { "remoteTagCheck": false }` turns that off.
+- **Claude Code's rules and hooks for `git commit` and `git push` don't see a release.** The
+  engine runs Git itself now. Git's own hooks still run. `"publish": { "confirm": true }` has
+  the skill ask you before it pushes.
+- **`bump.mjs` is gone.** A script that ran `bump.mjs patch` runs `release.mjs plan patch`. That
+  puts a section in the changelog too, and `release.mjs finish` makes the commit and the tag.
 
 ### From the `version` and `commit-with-til` plugins
 
