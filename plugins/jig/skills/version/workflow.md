@@ -7,6 +7,7 @@ engine. Branch on the plan's mode:
 
 - `mode: "planned"` — every check passed, every configured version file has been rewritten
   to the new version, and the changelog has a section for it that waits for its text.
+- `mode: "dry-run"` — nothing written: this is what the release would be.
 - `mode: "confirm"` — nothing written: the engine has a question for the user.
 - `mode: "repair-skew"` — non-authoritative files realigned to the current version.
 - `mode: "init"` — nothing written; the JSON is a repo detection report.
@@ -37,8 +38,9 @@ On `planned` the JSON states every fact of the release, so work none of them out
 ## Steps — planned
 
 1. **Parse the engine JSON from preflight.** Branch on `mode`: `error` → "Steps —
-   error"; `confirm` → "Steps — confirm"; `repair-skew` → "Steps — repair-skew"; `init` →
-   "Steps — init"; `usage` → stop, as above; `planned` → continue.
+   error"; `dry-run` → "Steps — dry-run"; `confirm` → "Steps — confirm"; `repair-skew` →
+   "Steps — repair-skew"; `init` → "Steps — init"; `usage` → stop, as above; `planned` →
+   continue.
 
 2. **Note any skew.** A file in `files[]` that is `skewed` was out of step and has been
    aligned as part of this release. Put that in the final report (it's a heads-up, not an
@@ -164,6 +166,18 @@ On `planned` the JSON states every fact of the release, so work none of them out
    any), number of commits summarized, any skew that was healed (from step 2), and
    push/publish status including any manual follow-up the notes describe (e.g. a CI
    approval step). End with every line of `push.follow_ups`.
+
+## Steps — dry-run
+
+The answer has every fact that `planned` has, and `section`: what the engine would put under
+the release's heading. Nothing was written, so there is nothing to edit, finish or abort.
+
+Tell the user what the release would be: `old` → `new`, its `tag`, each file that would
+change, and whether it would be pushed. If a body says in other words that it breaks something
+and this version is less than that needs (step 3 above), say so: the release would stop there.
+Then print its section. Where that has a marker, draft the missing text as step 5 above says,
+in your reply alone. Stop there: the release is an invocation of its own, the same arguments
+without `--dry-run`.
 
 ## Steps — confirm
 

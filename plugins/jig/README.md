@@ -123,6 +123,9 @@ Then cut releases:
 /jig:version 0.6.0     # that very version
 ```
 
+Add `--dry-run` to any of them to see what the release would be, its section included,
+before anything is written.
+
 A bare `/jig:version` lists the versions you could make. When a commit says it breaks
 something, a smaller bump than that needs is a question first; `--allow-breaking` answers it.
 
@@ -236,6 +239,7 @@ and run from the target repo:
 
 ```shell
 node "$JIG_ROOT/scripts/version/release.mjs" plan init            # detection report, no writes
+node "$JIG_ROOT/scripts/version/release.mjs" plan patch --dry-run # the release's facts, no writes
 node "$JIG_ROOT/scripts/version/release.mjs" plan patch           # bump; JSON states the release's facts
 node "$JIG_ROOT/scripts/version/release.mjs" finish               # commit and tag it, once its section is written
 node "$JIG_ROOT/scripts/version/release.mjs" push                 # send the branch and the tag, per config

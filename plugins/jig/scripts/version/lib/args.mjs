@@ -1,16 +1,19 @@
-// What the user typed after the skill's name: `{ request, allow_breaking }` for a release,
-// where `request` is what `next_version` takes, `{ mode }` for what isn't one, or `{ error }`.
+// What the user typed after the skill's name: `{ request, allow_breaking, dry_run }` for a
+// release, where `request` is what `next_version` takes, `{ mode }` for what isn't one, or
+// `{ error }`.
 
 const BUMPS = ['patch', 'minor', 'major'];
 const ALONE = { init: 'init', '--repair-skew': 'repair-skew' };
-const FORMS = '(patch|minor|major [--pre <name>] | pre [<name>] | release | <version>) [--allow-breaking] | --repair-skew | init';
+const FLAGS = ['--allow-breaking', '--dry-run'];
+const FORMS = '(patch|minor|major [--pre <name>] | pre [<name>] | release | <version>) [--allow-breaking] [--dry-run] | --repair-skew | init';
 
 export function parse_args(args) {
   const alone = args.find((a) => Object.hasOwn(ALONE, a));
   if (alone) return args.length === 1 ? { mode: ALONE[alone] } : { error: `\`${alone}\` takes no other arguments.` };
 
-  const request = read_request(args.filter((a) => a !== '--allow-breaking'));
-  return request.error ? request : { request, allow_breaking: args.includes('--allow-breaking') };
+  const request = read_request(args.filter((a) => !FLAGS.includes(a)));
+  if (request.error) return request;
+  return { request, allow_breaking: args.includes('--allow-breaking'), dry_run: args.includes('--dry-run') };
 }
 
 function read_request([form, ...rest]) {

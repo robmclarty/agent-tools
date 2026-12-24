@@ -45,9 +45,19 @@ test('--allow-breaking goes with any release', () => {
   }
 });
 
+test('--dry-run goes with any release too, and with --allow-breaking', () => {
+  assert.equal(parse_args(['minor']).dry_run, false);
+  for (const line of ['minor --dry-run', '--dry-run pre rc', '1.4.0 --dry-run', 'release --allow-breaking --dry-run']) {
+    const { request, dry_run } = parse_args(line.split(' '));
+    assert.ok(request, line);
+    assert.equal(dry_run, true, line);
+  }
+});
+
 const NONSENSE = [
   'minor --pre', 'minor rc', 'minor --pre rc 2', 'pre beta 2', 'release minor', '--pre rc', 'patch --repair-skew',
   '1.4.0 --pre rc', 'minor 1.4.0', 'init minor', 'init --allow-breaking', '--allow-breaking', 'Minor', 'version 1.4.0',
+  '--dry-run', 'init --dry-run', '--repair-skew --dry-run',
 ];
 
 for (const line of NONSENSE) {

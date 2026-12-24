@@ -20,6 +20,7 @@
  *   1.4.0                     → that version, when it comes after the current one
  *     [--allow-breaking]      → with any of these: the user knows that a commit breaks
  *                               something and wants this version all the same
+ *     [--dry-run]             → with any of these: every check and every fact, no writes
  *   --repair-skew             → force-align every target to the authoritative
  *                               version without bumping; changes stay uncommitted
  *   init                      → no writes; sniff the repo and emit a detection
@@ -37,6 +38,8 @@
  *                and these are its facts: old, new, tag, kind, date, since,
  *                since_kind, files, changelog, format, voice, notes, next,
  *                settings, excluded, omitted, truncated, commits
+ *   dry-run      the same facts, with nothing written, and the `section` as the engine would
+ *                leave it. A driver isn't run, so of the files it writes none is listed
  *   confirm      a question for the user: the version is only a `requested` bump, and
  *                `commits` that break something need a `required` one:
  *                reason, required, requested, commits, old, new
@@ -113,7 +116,8 @@
 
 import { parse_args } from './lib/args.mjs';
 import {
-  add_reference, heading_anchor, list_commits, place_section, read_changelog, render_heading, today, write_changelog,
+  add_reference, extract_section, heading_anchor, list_commits, place_section, read_changelog, render_heading, today,
+  write_changelog,
 } from './lib/changelog.mjs';
 import { load_config, read_notes, settings_for } from './lib/config.mjs';
 import { abort, finish } from './lib/finish.mjs';
@@ -129,7 +133,7 @@ import { fit_range, read_range } from './lib/range.mjs';
 import { refuse } from './lib/refusal.mjs';
 import { is_prerelease, next_version, parse_version } from './lib/semver.mjs';
 import { record_changes, start_release } from './lib/state.mjs';
-import { read_target_version, resolve_targets, run_driver, write_target_version } from './lib/targets.mjs';
+import { changes_target, read_target_version, resolve_targets, run_driver, write_target_version } from './lib/targets.mjs';
 import { fill } from './lib/text.mjs';
 import { NO_VOICE, read_voice } from './lib/voice.mjs';
 
@@ -165,7 +169,7 @@ function is_about_candidates({ pre, release, exact = '' }) {
   return pre !== undefined || release || (version !== null && is_prerelease(version));
 }
 
-function plan_release(root, request, allow_breaking) {
+function plan_release(root, request, { allow_breaking, dry_run }) {
   check_tree(root);
   const config = load_config(root);
   const { marker, preflight, publish, changelog, semver } = config;
@@ -234,15 +238,17 @@ function plan_release(root, request, allow_breaking) {
     paths,
     extra: config.extraFiles,
   };
-  const files = start_release(root, state, () => {
+  const make_changes = () => {
     write_changelog(root, changelog.path, link === null ? text : add_reference(text, next, link));
-    return write_versions(root, config, targets, olds, next);
-  });
-  record_changes(root, state, [...files.map(({ rel }) => rel), changelog.path]);
+    const written = write_versions(root, config, targets, olds, next);
+    record_changes(root, state, [...written.map(({ rel }) => rel), changelog.path]);
+    return written;
+  };
+  const files = dry_run ? preview_versions(config, targets, olds, next) : start_release(root, state, make_changes);
   const ahead = push_ahead(root, state, publish);
 
   return {
-    mode: 'planned',
+    mode: dry_run ? 'dry-run' : 'planned',
     old: current,
     new: next,
     tag: state.tag,
@@ -252,6 +258,7 @@ function plan_release(root, request, allow_breaking) {
     since_kind: since?.kind ?? null,
     files,
     changelog: { path: changelog.path, existed: existing !== null, heading, ...section },
+    ...(dry_run ? { section: extract_section(text, anchor) } : {}),
     format: { sections: changelog.sections, sectionStyle: changelog.sectionStyle, lead: changelog.lead },
     voice,
     notes: read_notes(root),
@@ -263,21 +270,23 @@ function plan_release(root, request, allow_breaking) {
   };
 }
 
-// Bring every version file to `version`, or leave that to the repository's driver, and say
-// for each what it held, whether it changed, and whether it was out of step with the first.
-// `olds` are the versions the targets held.
+// What there is to say of each version file: what it held, whether it changes, and whether it
+// was out of step with the first. `olds` are the versions the targets held. `change` says
+// whether one changes, once it has made the change if that is its job. With a driver the
+// engine only sees to the first.
+function each_version({ driver }, targets, olds, version, change) {
+  return (driver === null ? targets : targets.slice(0, 1))
+    .map((t, i) => ({ rel: t.rel, old: olds[i], changed: change(t, version), skewed: olds[i] !== olds[0] }));
+}
+
+function preview_versions(config, targets, olds, version) {
+  return each_version(config, targets, olds, version, changes_target);
+}
+
+// Bring every version file to `version`, or leave the rest to the repository's driver.
 function write_versions(root, config, targets, olds, version) {
-  if (config.driver === null) {
-    return targets.map((t, i) => ({
-      rel: t.rel,
-      old: olds[i],
-      changed: write_target_version(t, version),
-      skewed: olds[i] !== olds[0],
-    }));
-  }
-  const [first] = targets;
-  const changed = version !== olds[0] && write_target_version(first, version);
-  return [{ rel: first.rel, old: olds[0], changed, skewed: false }, ...run_driver(root, config.driver, version)];
+  const files = each_version(config, targets, olds, version, write_target_version);
+  return config.driver === null ? files : [...files, ...run_driver(root, config.driver, version)];
 }
 
 function repair_skew(root) {
@@ -299,11 +308,11 @@ function repair_skew(root) {
 }
 
 function plan(root, args) {
-  const { error, mode, request, allow_breaking } = parse_args(args);
+  const { error, mode, request, ...flags } = parse_args(args);
   if (error) return usage(root, error);
   if (mode === 'init') return detect_repo(root);
   if (mode === 'repair-skew') return repair_skew(root);
-  return plan_release(root, request, allow_breaking);
+  return plan_release(root, request, flags);
 }
 
 const CALLS = { plan, finish, push, abort };

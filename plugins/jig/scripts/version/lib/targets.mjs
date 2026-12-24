@@ -144,6 +144,12 @@ export function with_version(target, text, new_version) {
   return text.replace(match_regex_for(target.match), () => `${before}${new_version}${after}`);
 }
 
+// Whether writing the new version would change the file.
+export function changes_target(target, new_version) {
+  const text = readFileSync(target.abs, 'utf8');
+  return with_version(target, text, new_version) !== text;
+}
+
 // Idempotent rewrite; returns whether the file changed.
 export function write_target_version(target, new_version) {
   const text = readFileSync(target.abs, 'utf8');
