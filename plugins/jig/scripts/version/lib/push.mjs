@@ -25,13 +25,19 @@ export function push_ahead(root, release, publish) {
   return { ...parts, confirm: publish.confirm && (parts.branch || parts.tag) && has_remote(root) };
 }
 
-// A commit that was amended or a tag that was moved is somebody's change of mind.
-function check_release(root, { sha, tag }, sends_tag) {
-  if (ask_git(root, ['merge-base', '--is-ancestor', sha, 'HEAD']) === null) {
-    refuse('head_moved', `the release commit, ${sha.slice(0, 9)}, isn't on this branch any more. Nothing was pushed.`);
+// A commit that was amended or a tag that was moved is somebody's change of mind. What to do
+// about it depends on what they meant, so each message has a way on for either. It's the
+// release's own branch that counts, and not the one that happens to be checked out. A release
+// made on a detached HEAD has only its tag.
+function check_release(root, { sha, tag, branch, new: version }, sends_tag) {
+  if (branch !== null && ask_git(root, ['merge-base', '--is-ancestor', sha, `refs/heads/${branch}`]) === null) {
+    const rewritten = tag === null
+      ? 'push the branch by hand'
+      : `delete the tag ${tag} and tag the commit that releases ${version} now with \`--tag-only\`, and then \`push\` goes on`;
+    refuse('head_moved', `the release commit, ${sha.slice(0, 9)}, isn't on \`${branch}\` any more. Nothing was pushed. If it was amended or rebased, ${rewritten}. If it was taken back, there is nothing left to push.`);
   }
   if (sends_tag && ask_git(root, ['rev-parse', '--verify', '-q', `refs/tags/${tag}^{commit}`]) !== sha) {
-    refuse('head_moved', `the tag ${tag} isn't on the release commit, ${sha.slice(0, 9)}, any more. Nothing was pushed.`);
+    refuse('head_moved', `the tag ${tag} isn't on the release commit, ${sha.slice(0, 9)}, any more. Nothing was pushed. \`finish\` puts it back there once it's deleted, and then \`push\` goes on. If it was moved on purpose, push it by hand, and the branch with it.`);
   }
 }
 

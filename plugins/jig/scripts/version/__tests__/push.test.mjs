@@ -104,6 +104,25 @@ test('work committed after the release stays here', (t) => {
   assert.equal(on_remote(remote, 'main'), released);
 });
 
+test('a release goes out whatever is checked out by then', (t) => {
+  const root = repo_with(t, BOTH);
+  const remote = add_remote(root);
+  const { sha: released } = finished(root);
+  git(root, 'switch', '-q', '-c', 'next', 'HEAD~1');
+  assert.deepEqual(push(root), { mode: 'pushed', branch: 'main', tag: 'v1.2.4' });
+  assert.equal(on_remote(remote, 'main'), released);
+});
+
+test('a release made on a detached HEAD goes out with its tag', (t) => {
+  const root = repo_with(t, { pushTag: true });
+  const remote = add_remote(root);
+  git(root, 'switch', '-q', '--detach');
+  const { sha: released } = finished(root);
+  git(root, 'switch', '-q', 'main');
+  assert.deepEqual(push(root), { mode: 'pushed', branch: null, tag: 'v1.2.4' });
+  assert.equal(on_remote(remote, 'v1.2.4'), released);
+});
+
 // ---------------------------------------------------------------- nothing to send
 
 const SKIPS = {
@@ -238,6 +257,45 @@ for (const [name, change] of Object.entries(CHANGES_OF_MIND)) {
     assert.deepEqual(refs_of(remote), before);
   });
 }
+
+test('head_moved: a release that was rebased goes out once `--tag-only` has tagged it again', (t) => {
+  const root = repo_with(t, BOTH);
+  const remote = add_remote(root);
+  push_from_elsewhere(root, remote);
+  finished(root);
+  git(root, 'pull', '-q', '--rebase', 'origin', 'main');
+  const { error_type, message } = push(root);
+  assert.equal(error_type, 'head_moved');
+  assert.match(message, /isn't on `main` any more.*rebased, delete the tag v1\.2\.4 .* 1\.2\.4 now with `--tag-only`/);
+  git(root, 'tag', '-d', 'v1.2.4');
+  assert.equal(engine(root, '--tag-only').out.sha, sha(root));
+  assert.deepEqual(push(root), { mode: 'pushed', branch: 'main', tag: 'v1.2.4' });
+  assert.equal(on_remote(remote, 'main'), sha(root));
+  assert.equal(on_remote(remote, 'v1.2.4'), sha(root));
+});
+
+test('head_moved: without tags, a release that was rebased is pushed by hand', (t) => {
+  const root = repo_with(t, { pushBranch: true }, { marker: { tag: false } });
+  add_remote(root);
+  finished(root);
+  git(root, 'commit', '-q', '--amend', '-m', 'v1.2.4, but better');
+  assert.match(push(root).message, /rebased, push the branch by hand/);
+});
+
+test('head_moved: a tag that is gone or moved is back on the release after `finish`', (t) => {
+  const root = repo_with(t, BOTH);
+  const remote = add_remote(root);
+  const { sha: released } = finished(root);
+  for (const elsewhere of [false, true]) {
+    git(root, 'tag', '-d', 'v1.2.4');
+    if (elsewhere) git(root, 'tag', 'v1.2.4', 'HEAD~1');
+    assert.match(push(root).message, /`finish` puts it back there once it's deleted/);
+    if (elsewhere) git(root, 'tag', '-d', 'v1.2.4');
+    assert.equal(release(root, 'finish').out.mode, 'finished');
+  }
+  assert.equal(push(root).mode, 'pushed');
+  assert.equal(on_remote(remote, 'v1.2.4'), released);
+});
 
 test('wrong_branch: a detached HEAD has no branch to push, and the plan says so', (t) => {
   const root = repo_with(t, { pushBranch: true });
