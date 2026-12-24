@@ -44,6 +44,11 @@ function committed_releases(root, marker) {
     .filter(({ version }) => version !== null);
 }
 
+// The newest commit that marks the release of `version`, or null when none does.
+export function release_commit(root, marker, version) {
+  return committed_releases(root, marker).find((each) => compare_versions(each.version, version) === 0)?.ref ?? null;
+}
+
 // The newest release before `next`, as `{ sha, kind, version }`, or null when there is none.
 // `kind` says what showed it, a `tag` or a `commit`. Before a candidate that's a release of
 // any kind. Before a final release it's the last final one, so that its commits cover the

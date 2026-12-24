@@ -1,15 +1,19 @@
 // The second half of a release, once its section is written: check it, run the repository's
-// own check, and make the commit and the tag. Or call the release off.
+// own check, and make the commit and the tag. Or call the release off. A release that was
+// committed by hand has only its tag missing, and `tag_only` makes that.
 //
 // `finish` can be run again after anything but a red check. It goes by what the repository
 // holds and not by how far it got, so a run that was cut off is finished by the next one.
 
 import { spawnSync } from 'node:child_process';
-import { extract_section, heading_anchor, read_changelog, section_problems } from './changelog.mjs';
+import { extract_section, heading_anchor, read_changelog, section_problems, today } from './changelog.mjs';
 import { load_config } from './config.mjs';
-import { ask_git, attempt_git, git, tail } from './git.mjs';
+import { ask_git, attempt_git, current_branch, git, tail } from './git.mjs';
+import { release_commit } from './markers.mjs';
+import { check_branch, check_prerelease, check_remote, check_tag, check_tree, check_versions } from './preflight.mjs';
 import { push_ahead } from './push.mjs';
 import { refuse } from './refusal.mjs';
+import { is_prerelease, parse_version } from './semver.mjs';
 import { read_state, sort_changes, undo_release, write_state } from './state.mjs';
 import { fill } from './text.mjs';
 
@@ -63,31 +67,70 @@ function make_tag(root, tag, sha) {
   if (output !== null) refuse('runtime', `the release is committed as ${sha.slice(0, 9)}, and git couldn't make the tag ${tag}:\n${output}`);
 }
 
-export function finish(root) {
-  const state = read_state(root);
-  if (state === null) refuse('no_plan', 'no release is planned here, so there is nothing to finish.');
-  const config = load_config(root);
-  const { publish, changelog, marker } = config;
-  const values = { version: state.new, tag: fill(marker.tagName, { version: state.new }), date: state.date };
-  const anchor = heading_anchor(changelog, values);
+// What the config's templates take for a release.
+function values_for(version, date, { tagName }) {
+  return { version, tag: fill(tagName, { version }), date };
+}
 
-  if (state.sha === undefined && !is_committed(root, state)) {
-    const stopped = commit_release(root, state, config, anchor);
-    if (stopped !== null) return stopped;
-  }
-  const sha = state.sha ?? git(root, ['rev-parse', 'HEAD']).trim();
-  if (state.tag !== null) make_tag(root, state.tag, sha);
-  write_state(root, { ...state, sha });
+// The notes that CI will find in a commit, or null when its changelog has none for this release.
+function notes_in(root, sha, changelog, values) {
+  return extract_section(ask_git(root, ['show', `${sha}:${changelog.path}`]) ?? '', heading_anchor(changelog, values));
+}
+
+// A release that is committed gets its tag and is left for `push`. Returns what there is to
+// say about it.
+function settle(root, state, { publish, changelog }, values) {
+  const { sha, tag } = state;
+  if (tag !== null) make_tag(root, tag, sha);
+  write_state(root, state);
   return {
-    mode: 'finished',
     sha,
-    tag: state.tag,
-    section: extract_section(git(root, ['show', `${sha}:${changelog.path}`]), anchor),
+    tag,
+    section: notes_in(root, sha, changelog, values),
     push: {
       ...push_ahead(root, state, publish),
       follow_ups: publish.followUps.map((line) => fill(line, values)),
     },
   };
+}
+
+export function finish(root) {
+  const state = read_state(root);
+  if (state === null) refuse('no_plan', 'no release is planned here, so there is nothing to finish.');
+  const config = load_config(root);
+  const values = values_for(state.new, state.date, config.marker);
+
+  if (state.sha === undefined && !is_committed(root, state)) {
+    const stopped = commit_release(root, state, config, heading_anchor(config.changelog, values));
+    if (stopped !== null) return stopped;
+  }
+  const sha = state.sha ?? git(root, ['rev-parse', 'HEAD']).trim();
+  return { mode: 'finished', ...settle(root, { ...state, sha }, config, values) };
+}
+
+// The tag goes on the newest commit that marks the current version. Without one the last
+// commit will do if its changelog has notes for the version, which is how a repository starts
+// out: with its first version written in. Whatever stops a release stops this.
+export function tag_only(root) {
+  check_tree(root);
+  const config = load_config(root);
+  const { marker, preflight, publish, changelog, semver } = config;
+  if (!marker.tag) refuse('config', 'this repository makes no tags: `marker.tag` is false in .claude/version.json.');
+  check_branch(root, preflight.branch, publish.pushBranch);
+  const { versions: [current] } = check_versions(root, config);
+  const version = parse_version(current);
+  check_prerelease(semver.prerelease, is_prerelease(version));
+  const values = values_for(current, today(changelog), marker);
+  check_tag(root, values.tag);
+
+  const head = git(root, ['rev-parse', 'HEAD']).trim();
+  const sha = release_commit(root, marker, version) ?? (notes_in(root, head, changelog, values) === null ? null : head);
+  if (sha === null) {
+    refuse('nothing_to_release', `no commit marks a release of ${current}, and ${changelog.path} has no section for it, so there is nothing to tag.`);
+  }
+  check_remote(root, config, values.tag);
+  const state = { branch: current_branch(root), new: current, tag: values.tag, date: values.date, sha };
+  return { mode: 'tagged', ...settle(root, state, config, values) };
 }
 
 export function abort(root) {

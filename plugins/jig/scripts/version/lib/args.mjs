@@ -3,9 +3,9 @@
 // `{ error }`.
 
 const BUMPS = ['patch', 'minor', 'major'];
-const ALONE = { init: 'init', '--repair-skew': 'repair-skew' };
+const ALONE = { init: 'init', '--repair-skew': 'repair-skew', '--tag-only': 'tag-only' };
 const FLAGS = ['--allow-breaking', '--dry-run'];
-const FORMS = '(patch|minor|major [--pre <name>] | pre [<name>] | release | <version>) [--allow-breaking] [--dry-run] | --repair-skew | init';
+const FORMS = '(patch|minor|major [--pre <name>] | pre [<name>] | release | <version>) [--allow-breaking] [--dry-run] | --tag-only | --repair-skew | init';
 
 export function parse_args(args) {
   const alone = args.find((a) => Object.hasOwn(ALONE, a));

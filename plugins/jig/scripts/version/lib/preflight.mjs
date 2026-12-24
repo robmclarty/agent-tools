@@ -9,8 +9,9 @@ import { existsSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { ask_git, current_branch, git, has_remote } from './git.mjs';
 import { refuse } from './refusal.mjs';
-import { is_enough, step_between } from './semver.mjs';
+import { is_enough, parse_version, step_between } from './semver.mjs';
 import { read_state } from './state.mjs';
+import { read_target_version, resolve_targets } from './targets.mjs';
 
 const NETWORK_TIMEOUT = 20_000;
 
@@ -59,11 +60,27 @@ export function check_ignored(root, paths) {
   refuse('config', `git ignores what this release has to commit: ${ignored.split('\n').join(', ')}.`);
 }
 
-// `versions` are the ones the targets hold, in the same order.
-export function check_skew(skew, targets, versions) {
+// To a CI that hasn't been told, a candidate's tag is one more release.
+export function check_prerelease({ enabled }, is_wanted) {
+  if (enabled || !is_wanted) return;
+  refuse('prerelease_disabled', "this repository doesn't make release candidates. Set `semver.prerelease.enabled` in .claude/version.json once its CI handles their tags.");
+}
+
+function check_skew(skew, targets, versions) {
   if (skew === 'heal' || versions.every((version) => version === versions[0])) return;
   const lines = targets.map(({ rel }, i) => `  ${versions[i]}  ${rel}`);
   refuse('skew', `the version files disagree, and this repository's config says to stop then:\n${lines.join('\n')}`);
+}
+
+// Returns the version files and the versions they hold, in the same order.
+export function check_versions(root, config) {
+  const targets = resolve_targets(root, config);
+  const versions = targets.map((target) => read_target_version(target));
+  if (parse_version(versions[0]) === null) {
+    refuse('config', `${targets[0].rel} holds ${versions[0]}, which isn't a semantic version.`);
+  }
+  check_skew(config.skew, targets, versions);
+  return { targets, versions };
 }
 
 export function check_tag(root, tag) {
@@ -112,7 +129,7 @@ function ask_remote(root, remote, ref) {
 }
 
 // `up_to_date` names a remote branch that this one has to contain, like `origin/main`.
-export function check_level(root, up_to_date) {
+function check_level(root, up_to_date) {
   if (up_to_date === null) return;
   const [remote, ...branch] = up_to_date.split('/');
   const [sha] = ask_remote(root, remote, `refs/heads/${branch.join('/')}`).split('\t');
@@ -125,10 +142,16 @@ export function check_level(root, up_to_date) {
   refuse('behind_remote', `${up_to_date} has commits that this branch doesn't. Pull them first.`);
 }
 
-export function check_remote_tag(root, tag) {
+function check_remote_tag(root, tag) {
   if (!has_remote(root)) return;
   if (ask_remote(root, 'origin', `refs/tags/${tag}`) === '') return;
   refuse('tag_exists', `the tag ${tag} exists already on origin, though not here.`);
+}
+
+export function check_remote(root, { preflight, marker, publish }, tag) {
+  check_level(root, preflight.upToDate);
+  const asks_for_tag = preflight.remoteTagCheck === 'auto' ? publish.pushTag : preflight.remoteTagCheck;
+  if (marker.tag && asks_for_tag) check_remote_tag(root, tag);
 }
 
 // ---------------------------------------------------------------- a breaking change

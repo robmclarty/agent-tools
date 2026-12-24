@@ -26,6 +26,7 @@ const FORMS = {
   '1.4.0': { exact: '1.4.0' },
   'v1.4.0-rc.1': { exact: '1.4.0-rc.1' },
   '--repair-skew': 'repair-skew',
+  '--tag-only': 'tag-only',
   init: 'init',
 };
 
@@ -57,7 +58,7 @@ test('--dry-run goes with any release too, and with --allow-breaking', () => {
 const NONSENSE = [
   'minor --pre', 'minor rc', 'minor --pre rc 2', 'pre beta 2', 'release minor', '--pre rc', 'patch --repair-skew',
   '1.4.0 --pre rc', 'minor 1.4.0', 'init minor', 'init --allow-breaking', '--allow-breaking', 'Minor', 'version 1.4.0',
-  '--dry-run', 'init --dry-run', '--repair-skew --dry-run',
+  '--dry-run', 'init --dry-run', '--repair-skew --dry-run', '--tag-only --dry-run', 'minor --tag-only',
 ];
 
 for (const line of NONSENSE) {

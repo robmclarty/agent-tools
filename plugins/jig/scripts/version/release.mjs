@@ -21,6 +21,8 @@
  *     [--allow-breaking]      → with any of these: the user knows that a commit breaks
  *                               something and wants this version all the same
  *     [--dry-run]             → with any of these: every check and every fact, no writes
+ *   --tag-only                → no bump: tag the current version's release, for one that
+ *                               was committed by hand
  *   --repair-skew             → force-align every target to the authoritative
  *                               version without bumping; changes stay uncommitted
  *   init                      → no writes; sniff the repo and emit a detection
@@ -29,7 +31,7 @@
  * Whatever can stop a release is checked before the first file is written:
  * the tree, the branch and what the remote has, the version files, the tag and
  * the changelog heading, and that there is something to release. Every answer
- * to `plan` but `planned` and `repair-skew` leaves the repository as it was.
+ * to `plan` but `planned`, `tagged` and `repair-skew` leaves the repository as it was.
  *
  * Always emits exactly one JSON object to stdout — the skill consumes this
  * directly. The `mode` field tells the caller what happened:
@@ -40,6 +42,8 @@
  *                settings, excluded, omitted, truncated, commits
  *   dry-run      the same facts, with nothing written, and the `section` as the engine would
  *                leave it. A driver isn't run, so of the files it writes none is listed
+ *   tagged       the current version's release has its tag, and `push` can go on from there:
+ *                sha, tag, section, push, all as in `finished`
  *   confirm      a question for the user: the version is only a `requested` bump, and
  *                `commits` that break something need a `required` one:
  *                reason, required, requested, commits, old, new
@@ -120,13 +124,13 @@ import {
   write_changelog,
 } from './lib/changelog.mjs';
 import { load_config, read_notes, settings_for } from './lib/config.mjs';
-import { abort, finish } from './lib/finish.mjs';
+import { abort, finish, tag_only } from './lib/finish.mjs';
 import { current_branch, find_repo_root, git } from './lib/git.mjs';
 import { detect_repo } from './lib/init.mjs';
 import { previous_release } from './lib/markers.mjs';
 import {
-  breaking_question, check_anchor, check_branch, check_driver, check_heading, check_ignored, check_level,
-  check_remote_tag, check_skew, check_tag, check_tree,
+  breaking_question, check_anchor, check_branch, check_driver, check_heading, check_ignored, check_prerelease,
+  check_remote, check_tag, check_tree, check_versions,
 } from './lib/preflight.mjs';
 import { push, push_ahead } from './lib/push.mjs';
 import { fit_range, read_range } from './lib/range.mjs';
@@ -173,19 +177,12 @@ function plan_release(root, request, { allow_breaking, dry_run }) {
   check_tree(root);
   const config = load_config(root);
   const { marker, preflight, publish, changelog, semver } = config;
-  if (is_about_candidates(request) && !semver.prerelease.enabled) {
-    refuse('prerelease_disabled', "this repository doesn't make release candidates. Set `semver.prerelease.enabled` in .claude/version.json once its CI handles their tags.");
-  }
+  check_prerelease(semver.prerelease, is_about_candidates(request));
   check_branch(root, preflight.branch, publish.pushBranch);
   check_driver(root, config.driver);
 
-  const targets = resolve_targets(root, config);
-  const olds = targets.map((t) => read_target_version(t));
-  const current = olds[0];
-  if (parse_version(current) === null) {
-    refuse('config', `${targets[0].rel} holds ${current}, which isn't a semantic version.`);
-  }
-  check_skew(config.skew, targets, olds);
+  const { targets, versions: olds } = check_versions(root, config);
+  const [current] = olds;
   const paths = [...targets.map(({ rel }) => rel), changelog.path];
   check_ignored(root, paths);
 
@@ -211,9 +208,7 @@ function plan_release(root, request, { allow_breaking, dry_run }) {
     refuse('nothing_to_release', `there is nothing to release since ${start}.${kept_out}`);
   }
 
-  check_level(root, preflight.upToDate);
-  const asks_for_tag = preflight.remoteTagCheck === 'auto' ? publish.pushTag : preflight.remoteTagCheck;
-  if (marker.tag && asks_for_tag) check_remote_tag(root, tag);
+  check_remote(root, config, tag);
 
   // A candidate is measured against the last final release, like the release it's for.
   const last = kind === 'prerelease' ? previous_release(root, marker, { ...version, pre: [] }) : since;
@@ -312,6 +307,7 @@ function plan(root, args) {
   if (error) return usage(root, error);
   if (mode === 'init') return detect_repo(root);
   if (mode === 'repair-skew') return repair_skew(root);
+  if (mode === 'tag-only') return tag_only(root);
   return plan_release(root, request, flags);
 }
 

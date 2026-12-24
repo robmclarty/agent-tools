@@ -144,6 +144,15 @@ authoritative version without bumping; leaves changes uncommitted for review):
 /jig:version --repair-skew
 ```
 
+Tag a release that was committed by hand and never tagged, without bumping anything:
+
+```shell
+/jig:version --tag-only
+```
+
+The tag goes on the newest commit that marks the current version. Without one it goes on the
+last commit, if the changelog has a section for that version, and otherwise nothing happens.
+
 ### What a release does
 
 1. The engine checks everything that can stop a release before it writes a file:

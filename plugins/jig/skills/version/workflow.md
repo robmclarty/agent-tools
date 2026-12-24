@@ -8,6 +8,7 @@ engine. Branch on the plan's mode:
 - `mode: "planned"` — every check passed, every configured version file has been rewritten
   to the new version, and the changelog has a section for it that waits for its text.
 - `mode: "dry-run"` — nothing written: this is what the release would be.
+- `mode: "tagged"` — the current version was released without a tag, and has it now.
 - `mode: "confirm"` — nothing written: the engine has a question for the user.
 - `mode: "repair-skew"` — non-authoritative files realigned to the current version.
 - `mode: "init"` — nothing written; the JSON is a repo detection report.
@@ -38,9 +39,9 @@ On `planned` the JSON states every fact of the release, so work none of them out
 ## Steps — planned
 
 1. **Parse the engine JSON from preflight.** Branch on `mode`: `error` → "Steps —
-   error"; `dry-run` → "Steps — dry-run"; `confirm` → "Steps — confirm"; `repair-skew` →
-   "Steps — repair-skew"; `init` → "Steps — init"; `usage` → stop, as above; `planned` →
-   continue.
+   error"; `dry-run` → "Steps — dry-run"; `tagged` → "Steps — tagged"; `confirm` → "Steps —
+   confirm"; `repair-skew` → "Steps — repair-skew"; `init` → "Steps — init"; `usage` → stop,
+   as above; `planned` → continue.
 
 2. **Note any skew.** A file in `files[]` that is `skewed` was out of step and has been
    aligned as part of this release. Put that in the final report (it's a heads-up, not an
@@ -179,6 +180,15 @@ Then print its section. Where that has a marker, draft the missing text as step 
 in your reply alone. Stop there: the release is an invocation of its own, the same arguments
 without `--dry-run`.
 
+## Steps — tagged
+
+The user asked for a tag and no new version. The engine found the commit that released the
+current one, `sha`, and gave it the `tag` it lacked. Report both, and show `section`, the
+notes that CI finds for that tag. When it's null there are none, so say that.
+
+Then go on with steps 8 and 9 above: `push` in this answer says what it says in the one to
+`finish`. The report has one version in it and no commits to count.
+
 ## Steps — confirm
 
 `reason` is `breaking`: the commits in `commits` say they break something, `new` is only a
@@ -270,7 +280,8 @@ on `error_type`:
   the message. Never delete a tag or a section to get past it; stop.
 - `network` → the remote didn't answer. Relay the message; stop.
 - `nothing_to_release` → no commit since the last release, or only ones that the config
-  keeps out. The tree was left untouched. Relay the message; stop.
+  keeps out. For `--tag-only`: no sign that the current version was ever released. The tree
+  was left untouched. Relay the message; stop.
 - `prerelease_disabled` → the user asked for a release candidate, and this repo's config
   doesn't allow them. Relay the message; don't change the config on your own; stop.
 - `no_plan`, `head_moved` → a later call found no release that fits the repository any more.
@@ -283,8 +294,8 @@ In every error case: no edits, no git operations, no retry.
 
 - Nothing has changed since the last release — the engine stops with
   `nothing_to_release`.
-- Editing an existing changelog entry or retro-tagging an old commit — different,
-  manual workflows.
+- Editing an existing changelog entry, or tagging a version older than the current one —
+  different, manual workflows.
 
 ## Edge cases
 

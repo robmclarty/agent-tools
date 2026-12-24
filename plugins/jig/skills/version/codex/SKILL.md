@@ -11,7 +11,7 @@ Accept only these arguments after `$jig:version` from the user's request:
 - `release`, alone
 - an exact version like `1.4.0`, alone: letters, digits, dots, hyphens and a plus only
 - `--allow-breaking`, `--dry-run` or both after any of these, only when the user typed them
-- `init` or `--repair-skew`, alone
+- `init`, `--tag-only` or `--repair-skew`, alone
 
 Otherwise show them and stop before running anything.
 
@@ -24,8 +24,8 @@ user's workspace. Stop if unavailable. Use that target root as the working
 directory for every command and repository edit. Respect native approvals.
 
 When `.claude/version.json` has `pushTag`, `upToDate` or `remoteTagCheck` on, a release asks
-the remote before it writes anything, and a dry run asks too: request network access for that
-one command.
+the remote before it writes anything, and so do `--dry-run` and `--tag-only`: request network
+access for that one command.
 
 Run the engine's `plan` **exactly once**. Substitute the quoted absolute engine path
 and the validated literal argument, with each further word in quotes of its own
