@@ -149,7 +149,7 @@ has defaults.
 
 | Key | Purpose |
 |-----|---------|
-| `targets[]` | Where versions live. The **first** entry is authoritative (read from); the rest are force-written each bump (self-healing skew). Each is a `json` target (dot-path `key`) or a `regex` target (a `match` literal with one `{semver}` placeholder). |
+| `targets[]` | Where versions live. The **first** entry is authoritative (read from); the rest are force-written each bump (self-healing skew). Each is a `json` target (a `key`: a dot-path, or a list of segments like `["packages", "", "version"]` for npm's lockfile) or a `regex` target (a `match` literal with one `{semver}` placeholder). |
 | `discover[]` | Glob rules whose matches join the target set — for lockstep monorepos. A discovered file that exists but doesn't match its pattern fails loudly. |
 | `driver` | Escape hatch: a repo-local script that performs all writes for repos too bespoke to describe declaratively. The engine still owns semver math and release detection. |
 | `marker` | Release-marker convention — the commit message (`commit`), whether to tag (`tag`, which is on unless it's `false`), whether tags are authoritative for finding the previous release, and any `legacy` patterns still in history. |

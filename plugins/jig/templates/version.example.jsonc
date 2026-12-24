@@ -8,7 +8,12 @@
   "targets": [
     // JSON file, dot-path key. Covers package.json, plugin.json ("version"),
     // marketplace.json ("metadata.version"), deno.json, composer.json, …
+    // Only the version changes; the file keeps its layout.
     { "type": "json", "path": "package.json", "key": "version" },
+    // A key can be a list of segments, for a name that a dot-path can't say. npm's
+    // lockfile keeps the package's own version twice.
+    { "type": "json", "path": "package-lock.json", "key": "version" },
+    { "type": "json", "path": "package-lock.json", "key": ["packages", "", "version"] },
     // Literal line containing exactly one {semver} placeholder. Covers an Odin
     // `VERSION :: "1.2.3"`, Python `__version__ = "1.2.3"`, C `#define`, …
     { "type": "regex", "path": "src/main.odin", "match": "VERSION :: \"{semver}\"" }

@@ -1,15 +1,16 @@
+// The files that hold a version: find them, read it, and write the next one.
+
 import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { CONFIG_REL } from './config.mjs';
 import { refuse } from './refusal.mjs';
+import { SEMVER_PATTERN } from './semver.mjs';
 import { escape_regex } from './text.mjs';
-
-const SEMVER_CAPTURE = '(\\d+\\.\\d+\\.\\d+)';
 
 function match_regex_for(template) {
   const [before, after] = template.split('{semver}');
-  return new RegExp(escape_regex(before) + SEMVER_CAPTURE + escape_regex(after));
+  return new RegExp(`${escape_regex(before)}(${SEMVER_PATTERN})${escape_regex(after)}`);
 }
 
 // Minimal glob: `*` matches within a path segment; no `**`. Enough for
@@ -70,59 +71,84 @@ export function resolve_targets(root, config) {
   return resolved;
 }
 
-function get_dot_path(obj, key) {
-  return key.split('.').reduce((o, k) => (o == null ? undefined : o[k]), obj);
+// ---------------------------------------------------------------- json
+
+function segments_of(key) {
+  return Array.isArray(key) ? key : key.split('.');
 }
 
-function set_dot_path(obj, key, value) {
-  const parts = key.split('.');
-  const last = parts.pop();
-  const parent = parts.reduce((o, k) => (o == null ? undefined : o[k]), obj);
-  if (parent == null || typeof parent !== 'object') {
-    throw new Error(`dot-path \`${key}\` does not resolve to an object`);
+// Where the value under a path of keys sits in a JSON text, as `{ start, end }`. The text
+// has parsed already, so its tokens are all there is to read. A key given twice counts the
+// second time, as it does for JSON.parse.
+function locate(text, segments) {
+  const at = [];
+  const open = [];
+  let wants_key = false;
+  let found = null;
+  for (const { 0: token, index } of text.matchAll(/"(?:[^"\\]|\\.)*"|[{}[\]:,]|[^\s{}[\]:,"]+/g)) {
+    if (token === '{' || token === '[') {
+      open.push(token);
+      at.push(token === '[' ? 0 : null);
+      wants_key = token === '{';
+    } else if (token === '}' || token === ']') {
+      open.pop();
+      at.pop();
+    } else if (token === ',') {
+      wants_key = open.at(-1) === '{';
+      if (!wants_key) at[at.length - 1] += 1;
+    } else if (token === ':') {
+      wants_key = false;
+    } else if (wants_key) {
+      at[at.length - 1] = JSON.parse(token);
+    } else if (at.length === segments.length && at.every((key, i) => String(key) === segments[i])) {
+      found = { start: index, end: index + token.length };
+    }
   }
-  parent[last] = value;
+  return found;
 }
 
-function detect_indent(text) {
-  const m = text.match(/^([ \t]+)"/m);
-  return m ? m[1] : 2;
-}
+// ---------------------------------------------------------------- read and write
 
 export function read_target_version(target) {
   const text = readFileSync(target.abs, 'utf8');
-  if (target.type === 'json') {
-    const version = get_dot_path(JSON.parse(text), target.key);
-    if (typeof version !== 'string' || version.length === 0) {
-      throw new Error(`${target.rel} has no version string at \`${target.key}\``);
-    }
-    return version;
-  }
+  if (target.type === 'json') return read_json_version(target, text);
   const m = text.match(match_regex_for(target.match));
   if (!m) {
-    throw new Error(`${target.rel} does not contain a line matching \`${target.match}\` — the file declares intent to participate, so silently skipping it would hide skew.`);
+    refuse('config', `${target.rel} does not contain a line matching \`${target.match}\` — the file declares intent to participate, so silently skipping it would hide skew.`);
   }
   return m[1];
+}
+
+function read_json_version({ rel, key }, text) {
+  let json;
+  try {
+    json = JSON.parse(text);
+  } catch (err) {
+    refuse('config', `${rel} is not valid JSON: ${err.message}`);
+  }
+  const segments = segments_of(key);
+  const version = segments.reduce((o, k) => (o == null ? undefined : o[k]), json);
+  if (typeof version !== 'string' || version === '') {
+    refuse('config', `${rel} has no version string at \`${segments.join('.')}\`.`);
+  }
+  return version;
+}
+
+// The file's text with the new version in place of the old, and nothing else changed.
+export function with_version(target, text, new_version) {
+  if (target.type === 'json') {
+    const { start, end } = locate(text, segments_of(target.key));
+    return `${text.slice(0, start)}${JSON.stringify(new_version)}${text.slice(end)}`;
+  }
+  const [before, after] = target.match.split('{semver}');
+  return text.replace(match_regex_for(target.match), () => `${before}${new_version}${after}`);
 }
 
 // Idempotent rewrite; returns whether the file changed.
 export function write_target_version(target, new_version) {
   const text = readFileSync(target.abs, 'utf8');
-  if (target.type === 'json') {
-    const obj = JSON.parse(text);
-    if (get_dot_path(obj, target.key) === new_version) return false;
-    set_dot_path(obj, target.key, new_version);
-    const trailing = text.endsWith('\n') ? '\n' : '';
-    writeFileSync(target.abs, `${JSON.stringify(obj, null, detect_indent(text))}${trailing}`);
-    return true;
-  }
-  const re = match_regex_for(target.match);
-  const m = text.match(re);
-  if (!m) {
-    throw new Error(`${target.rel} does not contain a line matching \`${target.match}\``);
-  }
-  if (m[1] === new_version) return false;
-  const updated = text.replace(re, (whole, current) => whole.replace(current, new_version));
+  const updated = with_version(target, text, new_version);
+  if (updated === text) return false;
   writeFileSync(target.abs, updated);
   return true;
 }

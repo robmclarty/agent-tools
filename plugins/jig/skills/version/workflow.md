@@ -225,12 +225,12 @@ for those failures. Branch on `error_type`:
 
 - `dirty_tree` → a release commit must contain only the bump + changelog. Show the
   dirty files; suggest committing or stashing first; stop.
-- `config` → no or invalid `.claude/version.json`. Suggest the version skill with `init`; stop.
+- `config` → no `.claude/version.json`, one that makes no sense, or a version file that
+  doesn't hold a version where the config says. The tree was left untouched. Relay the
+  message, which names the key or the file; suggest the version skill with `init` only
+  when there is no config yet; stop.
 - `usage` → relay the message verbatim; stop.
-- `runtime` → relay the message and stop. Don't speculate or retry. (A "does not
-  contain a matching line" message means a file declared intent to participate but
-  doesn't match its configured pattern — the tree was left untouched; the user fixes
-  the file or the config.)
+- `runtime` → relay the message and stop. Don't speculate or retry.
 
 In every error case: no edits, no git operations, no retry.
 
