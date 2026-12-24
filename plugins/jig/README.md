@@ -97,7 +97,8 @@ The design splits three concerns:
   same everywhere. Drafts the changelog prose and calls the engine for the rest.
 - **A deterministic engine** (`scripts/version/release.mjs`, zero dependencies) —
   every check, target resolution, semver math, every version rewrite,
-  previous-release detection, the changelog section's place, the commit and the tag.
+  previous-release detection, the changelog section's place, the commit, the tag and
+  the push.
   Its `plan` runs once per valid invocation.
   Codex explicitly executes it and retains its JSON. A bump rewrites files
   immediately, so never run it again to recover missing output.
@@ -158,7 +159,9 @@ authoritative version without bumping; leaves changes uncommitted for review):
    commits and tags exactly the release's files, with your marker convention. If the
    check fails, every file goes back to what it was. Nothing is retried, amended or
    forced past a hook.
-4. The skill pushes per config.
+4. The engine pushes the branch, then the tag, whichever your config asks for, after
+   the skill has asked you if it says to. It sends what the release made and nothing
+   that came later, and without an `origin` it leaves it at that.
 
 ### Configuration
 
@@ -233,6 +236,7 @@ and run from the target repo:
 node "$JIG_ROOT/scripts/version/release.mjs" plan init            # detection report, no writes
 node "$JIG_ROOT/scripts/version/release.mjs" plan patch           # bump; JSON states the release's facts
 node "$JIG_ROOT/scripts/version/release.mjs" finish               # commit and tag it, once its section is written
+node "$JIG_ROOT/scripts/version/release.mjs" push                 # send the branch and the tag, per config
 node "$JIG_ROOT/scripts/version/release.mjs" abort                # or put every file back
 node "$JIG_ROOT/scripts/version/release.mjs" plan --repair-skew   # realign targets, no bump
 ```

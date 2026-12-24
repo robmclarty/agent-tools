@@ -2,8 +2,8 @@
 
 The engine makes a release in calls of its own. `plan` has run already, as the preflight, and
 never runs again: use its one result and the repository settings in it. You write the
-changelog's text and then call `finish`. Your entrypoint says how to call the engine.
-Branch on the plan's mode:
+changelog's text and then call `finish` and `push`. Your entrypoint says how to call the
+engine. Branch on the plan's mode:
 
 - `mode: "planned"` — every check passed, every configured version file has been rewritten
   to the new version, and the changelog has a section for it that waits for its text.
@@ -26,6 +26,8 @@ On `planned` the JSON states every fact of the release, so work none of them out
   release's `heading` and the `line` it's on, and the `marker` that stands where text is
   still missing, or null.
 - `format`, what a section is made of: `sections`, `sectionStyle` and `lead`.
+- `next`, what comes after the commit: whether the config wants a `push`, and whether to
+  `confirm` it with the user first.
 - `settings`, the rest of the repo's config with defaults applied: the marker, the
   changelog's rules, the verify command, what to publish, and `notes` (path to a repo-local
   `.claude/version.md`, or null).
@@ -139,16 +141,18 @@ On `planned` the JSON states every fact of the release, so work none of them out
    **If the user calls the release off before that,** call `abort`. It puts every file back as
    it was before `plan`.
 
-8. **Push, as `push` in the answer to `finish` says.** If its `branch` and `tag` are both
-   false, skip. If `confirm` is true, first tell the user exactly what the push triggers
-   (use the notes from step 4 — e.g. a tag push that starts a CI npm publish) and ask
-   before proceeding; if they decline, stop here with the commit/tag local. Then:
+8. **Call `push`.** When `push.confirm` in the answer to `finish` is true, first tell the user
+   exactly what the push triggers (use the notes from step 4 — e.g. a tag push that starts a
+   CI npm publish) and ask; if they decline, stop here with the commit and the tag local. The
+   engine sends the branch, then the tag, whichever the config asks for. Branch on its `mode`:
 
-   - `branch`: `git push origin HEAD`
-   - `tag`: `git push origin "<tag>"` (tag-only push also sends the commit it points to)
-
-   If a push fails (network, auth): the local commit and tag exist — report the
-   error, suggest re-running the push, and do not delete anything.
+   - `pushed` → continue.
+   - `push_skipped` → nothing had to be sent: the config asks for no push
+     (`not_configured`), or there is no `origin` (`no_remote`). Continue.
+   - `push_failed` → the commit and the tag are made and stay here. Show `step` and `output`.
+     `push` can be called again once the cause is gone, and sends nothing twice. Never force
+     a push or delete a tag to get past it.
+   - `error` → "Steps — error".
 
 9. **Report.** Old version, new version (both from the plan), commit SHA, tag name (if
    any), number of commits summarized, any skew that was healed (from step 2), and
@@ -247,8 +251,8 @@ on `error_type`:
   keeps out. The tree was left untouched. Relay the message; stop.
 - `prerelease_disabled` → the user asked for a release candidate, and this repo's config
   doesn't allow them. Relay the message; don't change the config on your own; stop.
-- `no_plan`, `head_moved` → `finish` or `abort` found no plan that fits the repository any
-  more. Relay the message, which says what to do; stop.
+- `no_plan`, `head_moved` → a later call found no release that fits the repository any more.
+  Relay the message, which says what to do; stop.
 - `runtime` → relay the message and stop. Don't speculate or retry.
 
 In every error case: no edits, no git operations, no retry.

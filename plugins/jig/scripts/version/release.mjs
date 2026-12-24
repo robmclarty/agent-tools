@@ -8,6 +8,7 @@
  *
  *   plan <arguments>   check everything, write the versions and an empty section
  *   finish             check the section, run `verify`, commit and tag
+ *   push               send the branch and the tag, whichever the config asks for
  *   abort              instead of `finish`: put every file back
  *
  * The arguments of `plan` are the skill's raw `$ARGUMENTS`:
@@ -33,8 +34,8 @@
  *
  *   planned      the version files hold the new version and the changelog its section,
  *                and these are its facts: old, new, tag, kind, date, since,
- *                since_kind, files, changelog, format, settings, excluded, omitted,
- *                truncated, commits
+ *                since_kind, files, changelog, format, next, settings,
+ *                excluded, omitted, truncated, commits
  *   confirm      a question for the user: the version is only a `requested` bump, and
  *                `commits` that break something need a `required` one:
  *                reason, required, requested, commits, old, new
@@ -54,6 +55,11 @@
  *   verify_failed      every file is back as it was before `plan`: command, exit, tail
  *   commit_failed      a hook, or git itself, turned the commit down. Everything is still
  *                      staged, for `finish` or `abort`: output
+ *   pushed             the `branch` and the `tag` that origin has now, null for one that the
+ *                      config keeps here
+ *   push_skipped       nothing was sent. The `reason` is `not_configured` or `no_remote`
+ *   push_failed        the `step` that failed, `branch` or `tag`, and its `output`. `push` can
+ *                      run again
  *   aborted            every file is back as it was before `plan`: old, new, restored
  *
  * In a plan, `tag` is null for a repository that makes none, and `kind` is `release`
@@ -77,6 +83,9 @@
  * goes. `heading` is on `line`, and CI finds the notes by it. `marker` is the line to
  * replace with what is still missing, or null when the engine wrote the body itself.
  * `format` is what a drafted section is made of.
+ *
+ * `next` says what comes after the commit: whether the config wants a `push`, and whether
+ * to `confirm` it with the user first.
  *
  * Version targets come from config:
  *   targets[]  — static; the FIRST entry is authoritative (read from), the rest
@@ -110,6 +119,7 @@ import {
   breaking_question, check_anchor, check_branch, check_driver, check_heading, check_ignored, check_level,
   check_remote_tag, check_skew, check_tag, check_tree,
 } from './lib/preflight.mjs';
+import { push, push_ahead } from './lib/push.mjs';
 import { fit_range, read_range } from './lib/range.mjs';
 import { refuse } from './lib/refusal.mjs';
 import { is_prerelease, next_version, parse_version } from './lib/semver.mjs';
@@ -150,7 +160,7 @@ function plan_release(root, request, allow_breaking) {
   if ((request.pre !== undefined || request.release) && !semver.prerelease.enabled) {
     refuse('prerelease_disabled', "this repository doesn't make release candidates. Set `semver.prerelease.enabled` in .claude/version.json once its CI handles their tags.");
   }
-  check_branch(root, preflight.branch);
+  check_branch(root, preflight.branch, publish.pushBranch);
   check_driver(root, config.driver);
 
   const targets = resolve_targets(root, config);
@@ -216,6 +226,7 @@ function plan_release(root, request, allow_breaking) {
     return write_versions(root, config, targets, olds, next);
   });
   record_changes(root, state, [...files.map(({ rel }) => rel), changelog.path]);
+  const ahead = push_ahead(root, state, publish);
 
   return {
     mode: 'planned',
@@ -229,6 +240,7 @@ function plan_release(root, request, allow_breaking) {
     files,
     changelog: { path: changelog.path, existed: existing !== null, heading, ...section },
     format: { sections: changelog.sections, sectionStyle: changelog.sectionStyle, lead: changelog.lead },
+    next: { push: ahead.branch || ahead.tag, confirm: ahead.confirm },
     settings: settings_for(root, config),
     // Last, since the list can be long.
     excluded,
@@ -279,12 +291,12 @@ function plan(root, args) {
   return plan_release(root, request, allow_breaking);
 }
 
-const CALLS = { plan, finish, abort };
+const CALLS = { plan, finish, push, abort };
 
 function run([verb = '', ...args]) {
   if (!Object.hasOwn(CALLS, verb) || (verb !== 'plan' && args.length > 0)) {
     const got = [verb, ...args].join(' ') || 'nothing';
-    return { mode: 'usage', message: `expected \`plan\` and the release arguments, or \`finish\` or \`abort\` alone. Got ${got}.`, candidates: {} };
+    return { mode: 'usage', message: `expected \`plan\` and the release arguments, or \`finish\`, \`push\` or \`abort\` alone. Got ${got}.`, candidates: {} };
   }
   const root = find_repo_root();
   if (!root) refuse('runtime', 'not inside a git repository.');

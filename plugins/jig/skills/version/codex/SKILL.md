@@ -43,6 +43,7 @@ It can rewrite files immediately. Retain that JSON for the entire workflow,
 including across approval pauses. Read the same file in parts if needed.
 Never rerun `plan`, even on failure or missing output. Stop and report
 unreadable or unexpected results. The engine's later calls are the same script with
-`finish` or `abort` as its only argument. Follow the shared workflow for the returned
-mode, using only its version values. Use `$jig:version` for follow-up suggestions.
+`finish`, `push` or `abort` as its only argument, and `push` needs network access too.
+Follow the shared workflow for the returned mode, using only its version values.
+Use `$jig:version` for follow-up suggestions.
 Remove only your temporary result file when finished.

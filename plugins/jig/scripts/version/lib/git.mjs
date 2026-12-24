@@ -43,6 +43,10 @@ export function current_branch(root) {
   return ask_git(root, ['symbolic-ref', '--short', 'HEAD']);
 }
 
+export function has_remote(root) {
+  return ask_git(root, ['remote', 'get-url', 'origin']) !== null;
+}
+
 // Every path with a change in it, staged or not, new files included.
 export function changed_paths(root) {
   const status = git(root, ['status', '--porcelain', '-z', '--no-renames', '--untracked-files=all']);

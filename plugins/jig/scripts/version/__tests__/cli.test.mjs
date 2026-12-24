@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { fingerprint, release, scratch_repo } from './helpers/repo.mjs';
 
-for (const args of [[], ['patch'], ['bump', 'patch'], ['finish', 'now'], ['abort', 'patch'], ['toString']]) {
+for (const args of [[], ['patch'], ['bump', 'patch'], ['finish', 'now'], ['push', '--force'], ['abort', 'patch'], ['toString']]) {
   test(`release.mjs ${args.join(' ') || 'on its own'} names the command it wants and changes nothing`, (t) => {
     const root = scratch_repo(t, {
       files: { 'package.json': { name: 'example', version: '1.2.3' } },

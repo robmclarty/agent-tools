@@ -7,7 +7,7 @@
 import { execFileSync } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { ask_git, current_branch, git } from './git.mjs';
+import { ask_git, current_branch, git, has_remote } from './git.mjs';
 import { refuse } from './refusal.mjs';
 import { is_enough, step_between } from './semver.mjs';
 import { read_state } from './state.mjs';
@@ -35,11 +35,16 @@ export function check_tree(root) {
   );
 }
 
-export function check_branch(root, branch) {
-  if (branch === null) return;
+// `branch` is the only one to release from, or null, and `is_pushed` says that the one the
+// release is made on will be.
+export function check_branch(root, branch, is_pushed) {
   const current = current_branch(root);
-  if (current === branch) return;
-  refuse('wrong_branch', `releases are made from \`${branch}\`, and this is ${current ? `\`${current}\`` : 'a detached HEAD'}.`);
+  if (branch !== null && current !== branch) {
+    refuse('wrong_branch', `releases are made from \`${branch}\`, and this is ${current ? `\`${current}\`` : 'a detached HEAD'}.`);
+  }
+  if (is_pushed && current === null) {
+    refuse('wrong_branch', 'the branch of a release is pushed here, and this is a detached HEAD.');
+  }
 }
 
 export function check_driver(root, driver) {
@@ -121,7 +126,7 @@ export function check_level(root, up_to_date) {
 }
 
 export function check_remote_tag(root, tag) {
-  if (ask_git(root, ['remote', 'get-url', 'origin']) === null) return;
+  if (!has_remote(root)) return;
   if (ask_remote(root, 'origin', `refs/tags/${tag}`) === '') return;
   refuse('tag_exists', `the tag ${tag} exists already on origin, though not here.`);
 }

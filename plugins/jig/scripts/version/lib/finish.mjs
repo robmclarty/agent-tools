@@ -8,6 +8,7 @@ import { spawnSync } from 'node:child_process';
 import { extract_section, heading_anchor, read_changelog, section_problems } from './changelog.mjs';
 import { load_config } from './config.mjs';
 import { ask_git, attempt_git, git, tail } from './git.mjs';
+import { push_ahead } from './push.mjs';
 import { refuse } from './refusal.mjs';
 import { read_state, sort_changes, undo_release, write_state } from './state.mjs';
 import { fill } from './text.mjs';
@@ -83,9 +84,7 @@ export function finish(root) {
     tag: state.tag,
     section: extract_section(git(root, ['show', `${sha}:${changelog.path}`]), anchor),
     push: {
-      branch: publish.pushBranch,
-      tag: publish.pushTag && state.tag !== null,
-      confirm: publish.confirm,
+      ...push_ahead(root, state, publish),
       follow_ups: publish.followUps.map((line) => fill(line, values)),
     },
   };
