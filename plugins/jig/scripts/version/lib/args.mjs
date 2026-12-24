@@ -1,22 +1,27 @@
-// The release arguments, as typed after the skill's name. `{ error }` when they make no sense.
+// What the user typed after the skill's name: `{ request }` for a release, which is what
+// `next_version` takes, `{ mode }` for what isn't one, or `{ error }`.
+
+const BUMPS = ['patch', 'minor', 'major'];
+const ALONE = { init: 'init', '--repair-skew': 'repair-skew' };
+const FORMS = 'patch|minor|major [--pre <name>], pre [<name>], release, --repair-skew, or init';
+
 export function parse_args(args) {
-  if (args.length === 0) {
-    return { error: 'no arguments — pass `patch`, `minor`, `major`, `--repair-skew`, or `init`.' };
+  if (args.length === 0) return { error: `no arguments — expected ${FORMS}.` };
+
+  const alone = args.find((a) => Object.hasOwn(ALONE, a));
+  if (alone) return args.length === 1 ? { mode: ALONE[alone] } : { error: `\`${alone}\` takes no other arguments.` };
+
+  const request = read_request(args);
+  return request.error ? request : { request };
+}
+
+function read_request([form, ...rest]) {
+  if (BUMPS.includes(form)) {
+    if (rest.length === 0) return { bump: form };
+    if (rest.length === 2 && rest[0] === '--pre') return { bump: form, pre: rest[1] };
+    return { error: `unexpected after \`${form}\`: ${rest.join(' ')} (expected nothing, or \`--pre <name>\`).` };
   }
-  let bump_type = null;
-  let repair_skew = false;
-  let init = false;
-  for (const a of args) {
-    if (a === '--repair-skew') repair_skew = true;
-    else if (a === 'init') init = true;
-    else if (['patch', 'minor', 'major'].includes(a)) bump_type = a;
-    else return { error: `unknown argument: ${a} (expected patch|minor|major, --repair-skew, or init)` };
-  }
-  if (init && (bump_type || repair_skew)) {
-    return { error: '`init` takes no other arguments.' };
-  }
-  if (!init && !repair_skew && !bump_type) {
-    return { error: 'pass `patch`, `minor`, or `major` to bump.' };
-  }
-  return { bump_type, repair_skew, init };
+  if (form === 'pre' && rest.length < 2) return { pre: rest[0] ?? null };
+  if (form === 'release' && rest.length === 0) return { release: true };
+  return { error: `unknown argument: ${[form, ...rest].join(' ')} (expected ${FORMS}).` };
 }

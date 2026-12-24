@@ -44,6 +44,16 @@
                                        // e.g. ["chore: bump version to {version}"]
   },
 
+  // Release candidates (`minor --pre rc`, `pre`, `release`). Enable them once the repo's
+  // CI publishes a tag with a `-` in it as a prerelease and not as the latest release.
+  "semver": {
+    "prerelease": {
+      "enabled": false,
+      "ids": ["alpha", "beta", "rc"],  // the names in use; semver ranks them by spelling
+      "start": 1                       // the first candidate's number: 1.2.0-rc.1
+    }
+  },
+
   // A changelog that opens with `## Unreleased` (or `## [Unreleased]`) holding
   // entries is promoted to the release rather than drafted from commits.
   "changelog": {

@@ -3,9 +3,14 @@ name: version
 description: Cut a major, minor or patch release using .claude/version.json, initialize that configuration or repair version skew.
 ---
 
-Accept exactly one argument after `$jig:version` from the user's request.
-It must be `major`, `minor`, `patch`, `init` or `--repair-skew`. Otherwise show
-usage and stop before running anything.
+Accept only these arguments after `$jig:version` from the user's request:
+
+- `major`, `minor` or `patch`, alone or followed by `--pre` and a name like `rc`,
+  which is letters, digits and hyphens only
+- `pre`, alone or followed by such a name
+- `release`, `init` or `--repair-skew`, alone
+
+Otherwise show them and stop before running anything.
 
 Resolve `../../..` from the directory of this installed SKILL.md to get the absolute
 plugin root. Read [the version workflow](../workflow.md) there first.
@@ -16,7 +21,8 @@ user's workspace. Stop if unavailable. Use that target root as the working
 directory for every command and repository edit. Respect native approvals.
 
 Run the engine **exactly once**. Substitute the quoted absolute engine path
-and the validated literal argument. Capture stdout in a fresh temporary file
+and the validated literal argument, with each further word in quotes of its own
+(`"minor" "--pre" "rc"`). Capture stdout in a fresh temporary file
 outside the repository so even truncated tool output can be recovered.
 
 ```sh

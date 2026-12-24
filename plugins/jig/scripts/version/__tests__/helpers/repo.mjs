@@ -207,11 +207,14 @@ export function changed_files(root) {
   return git(root, 'diff', '--name-only', 'HEAD').split('\n').filter((rel) => rel !== '' && rel !== 'CHANGELOG.md');
 }
 
-// A run that has to stop: why it did, once it's known to have left everything alone.
+// A run that has to stop: why it did, once it's known to have left everything alone. The
+// engine answers arguments that make no sense with a mode of their own, which counts as the
+// type of the refusal here.
 export function refused(cwd, ...args) {
   const before = fingerprint(cwd);
   const { status, out } = engine(cwd, ...args);
   assert.deepEqual(fingerprint(cwd), before, 'a run that stopped still changed something');
+  if (out.mode === 'usage') return { status, type: 'usage', message: out.message };
   assert.equal(out.mode, 'error');
   return { status, type: out.error_type, message: out.message };
 }

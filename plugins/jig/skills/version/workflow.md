@@ -5,6 +5,8 @@ Use the single preflight result and the repository settings it contains. Never r
 - `mode: "bump"` — every configured version file has been rewritten to the new version.
 - `mode: "repair-skew"` — non-authoritative files realigned to the current version.
 - `mode: "init"` — nothing written; the JSON is a repo detection report.
+- `mode: "usage"` — nothing written. Relay `message`, offer the arguments in `candidates`
+  with the version each leads to (`patch` → `1.2.4`), and stop.
 - `mode: "error"` — stop and follow the error instructions below.
 
 On a successful bump the JSON carries everything you need: `new` is the authoritative
@@ -19,8 +21,8 @@ behavior, and `notes` (path to a repo-local `.claude/version.md`, or null).
 ## Steps — bump
 
 1. **Parse the engine JSON from preflight.** Branch on `mode`: `error` → "Steps —
-   error"; `repair-skew` → "Steps — repair-skew"; `init` → "Steps — init"; `bump` →
-   continue.
+   error"; `repair-skew` → "Steps — repair-skew"; `init` → "Steps — init"; `usage` →
+   stop, as above; `bump` → continue.
 
 2. **Sanity-check the rewrite.** If `changed_count` is 0, the engine claimed success
    but rewrote nothing — stop and tell the user; don't commit. If `skew_healed` is
@@ -229,7 +231,8 @@ for those failures. Branch on `error_type`:
   doesn't hold a version where the config says. The tree was left untouched. Relay the
   message, which names the key or the file; suggest the version skill with `init` only
   when there is no config yet; stop.
-- `usage` → relay the message verbatim; stop.
+- `prerelease_disabled` → the user asked for a release candidate, and this repo's config
+  doesn't allow them. Relay the message; don't change the config on your own; stop.
 - `runtime` → relay the message and stop. Don't speculate or retry.
 
 In every error case: no edits, no git operations, no retry.

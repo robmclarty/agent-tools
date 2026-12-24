@@ -113,7 +113,7 @@ test('invalid arguments and dirty bumps leave work alone, repair realigns discov
   });
   write('extra.json', { version: '0.1.0' });
   save('initial');
-  assert.equal(version('bad').error_type, 'usage');
+  assert.equal(version('bad').mode, 'usage');
   write('work', 'keep');
   assert.equal(version('major').error_type, 'dirty_tree');
   assert.equal(git('status', '--porcelain'), '?? work');

@@ -13,8 +13,7 @@ for (const args of [[], ['patch'], ['bump', 'patch']]) {
     const before = fingerprint(root);
     const { status, out } = release(root, ...args);
     assert.equal(status, 0);
-    assert.equal(out.mode, 'error');
-    assert.equal(out.error_type, 'usage');
+    assert.equal(out.mode, 'usage');
     assert.match(out.message, /`plan`/);
     assert.deepEqual(fingerprint(root), before);
   });

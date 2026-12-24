@@ -120,6 +120,14 @@ Then cut releases:
 /jig:version major     # 0.4.6 → 1.0.0
 ```
 
+Where `semver.prerelease.enabled` is set, cut release candidates on the way:
+
+```shell
+/jig:version minor --pre rc   # 1.1.0 → 1.2.0-rc.1
+/jig:version pre              # 1.2.0-rc.1 → 1.2.0-rc.2
+/jig:version release          # 1.2.0-rc.2 → 1.2.0
+```
+
 Recover from version drift across files (realign every target to the
 authoritative version without bumping; leaves changes uncommitted for review):
 
@@ -154,6 +162,7 @@ has defaults.
 | `driver` | Escape hatch: a repo-local script that performs all writes for repos too bespoke to describe declaratively. The engine still owns semver math and release detection. |
 | `marker` | Release-marker convention — the commit message (`commit`), whether to tag (`tag`, which is on unless it's `false`), whether tags are authoritative for finding the previous release, and any `legacy` patterns still in history. |
 | `changelog` | `path`, `style` (`sections` \| `keep-a-changelog` \| `flat`), and an optional `linkRef` for keep-a-changelog link references. |
+| `semver` | `prerelease.enabled` allows release candidates: set it once the repo's CI treats their tags as such. `prerelease.ids` lists their names (`alpha`, `beta`, `rc`) and `prerelease.start` is the number of the first (`1`). |
 | `verify` | A narrow command run on the (version + changelog) diff before staging. `null` for none. |
 | `publish` | `pushTag`, `pushBranch`, and `confirm` (ask first — set when a push triggers external machinery like a CI publish). |
 

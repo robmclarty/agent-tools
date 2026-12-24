@@ -1,7 +1,7 @@
 ---
 name: version
 description: Bump the project version via the config-driven bump engine, summarize every commit since the last release into a CHANGELOG section, and commit/tag/push per the repo's .claude/version.json. Also supports `init` to generate that config (migrating any existing bespoke version skill) and `--repair-skew` to realign version files without bumping. Use when cutting a release.
-argument-hint: "[major|minor|patch | --repair-skew | init]"
+argument-hint: "[major|minor|patch [--pre rc] | pre | release | --repair-skew | init]"
 disable-model-invocation: true
 allowed-tools: Read, Edit, Write, Glob, Bash(node ${CLAUDE_PLUGIN_ROOT}/scripts/version/release.mjs*), Bash(git log*), Bash(git diff*), Bash(git describe*), Bash(git status*), Bash(git add *), Bash(git commit *), Bash(git tag *), Bash(git push origin *), Bash(git ls-remote*), Bash(git restore *), Bash(node -e *), Bash(date *), Bash(cat *)
 ---
@@ -21,7 +21,10 @@ the engine echoes back as `settings` — never hardcode any of it.
 
 `$ARGUMENTS` — one of:
 
-- `major`, `minor`, or `patch` — standard bump.
+- `major`, `minor`, or `patch` — the next release. With `--pre rc`, the first release
+  candidate for it.
+- `pre` — the next candidate; `pre rc` moves on from a beta. `release` — the release that
+  the candidates were for. All three need `semver.prerelease.enabled` in the config.
 - `--repair-skew` — force-align every configured version file to the authoritative
   file's current version. No bump, no changelog, no commit; changes are left in the
   working tree for review. One-shot recovery when version drift is discovered.

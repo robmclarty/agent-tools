@@ -6,10 +6,12 @@
  * driven by a per-repo `.claude/version.json`. Run as `release.mjs plan` followed by
  * raw arguments matching the skill's `$ARGUMENTS`:
  *
- *   patch | minor | major     → standard bump
+ *   patch | minor | major     → the next release
+ *     [--pre <name>]          → the first candidate for it, like 1.2.0-rc.1
+ *   pre [<name>]              → the next candidate
+ *   release                   → the release that the candidates were for
  *   --repair-skew             → force-align every target to the authoritative
- *                               version without bumping (bump type, if also
- *                               given, is ignored); changes stay uncommitted
+ *                               version without bumping; changes stay uncommitted
  *   init                      → no writes; sniff the repo and emit a detection
  *                               report the skill uses to draft the config
  *
@@ -23,7 +25,11 @@
  *   { mode: 'bump',        old, new, since, files: [...], changed_count, skew_healed, changelog, settings }
  *   { mode: 'repair-skew', old, new,        files: [...], changed_count, settings }
  *   { mode: 'init',        root, existing, candidates, markers }
+ *   { mode: 'usage',       message, candidates }
  *   { mode: 'error',       error_type, message }
+ *
+ * `usage` means the arguments make no sense here. Its `candidates` are the ones that would,
+ * each with the version it leads to.
  *
  * `since` on a successful bump is the SHA of the previous release — found via
  * the configured release-marker convention (tag-first when marker.tagAuthoritative,
@@ -64,10 +70,36 @@ import { check_clean_tree, find_repo_root } from './lib/git.mjs';
 import { detect_repo } from './lib/init.mjs';
 import { find_previous_release_sha } from './lib/markers.mjs';
 import { refuse } from './lib/refusal.mjs';
-import { next_version } from './lib/semver.mjs';
+import { next_version, parse_version } from './lib/semver.mjs';
 import { read_target_version, resolve_targets, run_driver, write_target_version } from './lib/targets.mjs';
 
-function plan_bump(root, bump_type) {
+// The arguments that would work now, each with the version it leads to, so that nobody has to
+// work it out to offer them. Without a config that loads there are none, and the message the
+// user came for goes out all the same.
+function candidates_for(root) {
+  try {
+    const { targets, semver } = load_config(root);
+    const [first] = resolve_targets(root, { targets: targets.slice(0, 1), discover: [] });
+    const current = read_target_version(first);
+    const requests = {
+      patch: { bump: 'patch' },
+      minor: { bump: 'minor' },
+      major: { bump: 'major' },
+      ...(semver.prerelease.enabled ? { pre: { pre: null }, release: { release: true } } : {}),
+    };
+    return Object.fromEntries(Object.entries(requests)
+      .map(([form, request]) => [form, next_version(current, request, semver.prerelease).version])
+      .filter(([, version]) => version !== undefined));
+  } catch {
+    return {};
+  }
+}
+
+function usage(root, message) {
+  return { mode: 'usage', message, candidates: candidates_for(root) };
+}
+
+function plan_bump(root, request) {
   const tree = check_clean_tree(root);
   if (!tree.ok) {
     if (tree.runtime_error) refuse('runtime', tree.runtime_error);
@@ -81,13 +113,20 @@ function plan_bump(root, bump_type) {
   }
 
   const config = load_config(root);
+  const { prerelease } = config.semver;
+  if ((request.pre !== undefined || request.release) && !prerelease.enabled) {
+    refuse('prerelease_disabled', "this repository doesn't make release candidates. Set `semver.prerelease.enabled` in .claude/version.json once its CI handles their tags.");
+  }
   const targets = resolve_targets(root, config);
   // Read every target before writing any: a target that fails to parse or
   // match must abort the bump with the tree untouched, not half-rewritten.
   const olds = targets.map((t) => read_target_version(t));
   const current = olds[0];
-  const { version: next, error } = next_version(current, { bump: bump_type }, { ids: [], start: 1 });
-  if (error) refuse('config', error);
+  if (parse_version(current) === null) {
+    refuse('config', `${targets[0].rel} holds ${current}, which isn't a semantic version.`);
+  }
+  const { version: next, error } = next_version(current, request, prerelease);
+  if (error) return usage(root, error);
   const since = find_previous_release_sha(root, config.marker);
 
   let files;
@@ -157,22 +196,19 @@ function repair_skew(root) {
 }
 
 function plan(args) {
-  const parsed = parse_args(args);
-  if (parsed.error) refuse('usage', parsed.error);
-
   const root = find_repo_root();
   if (!root) refuse('runtime', 'not inside a git repository.');
 
-  if (parsed.init) return detect_repo(root);
-  if (parsed.repair_skew) return repair_skew(root);
-  return plan_bump(root, parsed.bump_type);
+  const { error, mode, request } = parse_args(args);
+  if (error) return usage(root, error);
+  if (mode === 'init') return detect_repo(root);
+  if (mode === 'repair-skew') return repair_skew(root);
+  return plan_bump(root, request);
 }
 
 function run([verb, ...args]) {
-  if (verb !== 'plan') {
-    refuse('usage', `unknown command: ${verb ?? '(none)'} (expected \`plan\`, then the release arguments)`);
-  }
-  return plan(args);
+  if (verb === 'plan') return plan(args);
+  return { mode: 'usage', message: `unknown command: ${verb ?? '(none)'} (expected \`plan\`, then the release arguments)`, candidates: {} };
 }
 
 function emit(obj) {
