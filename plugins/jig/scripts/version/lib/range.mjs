@@ -21,8 +21,9 @@ const SECTIONS = {
 
 const CONVENTIONAL_RE = /^(\w+)(?:\(([^()]*)\))?(!)?: +(\S.*)$/;
 // The convention is a line that starts with `BREAKING CHANGE: `. People also write it in
-// lower case, for several changes at once, in bold and in lists.
-const BREAKING_RE = /^[ \t*_+-]*breaking(?:[ -]changes?)?[*_]*:[*_]*(?:\s|$)/im;
+// lower case, for several changes at once, in bold and in lists. A template can have a line
+// for it as well, and one that is answered with "none" says the opposite.
+const BREAKING_RE = /^[ \t*_+-]*breaking(?:[ -]changes?)?[*_]*:[*_]*(?!\s*(?:none|no|n\/a|false)[*_.]*\s*$)(?:\s|$)/im;
 
 // A release's commits land in the model's context, so there is a limit: this much of one
 // commit's body, and this much for the list. Every cut is reported, and `git show` has the

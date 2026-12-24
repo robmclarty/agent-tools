@@ -56,6 +56,9 @@ const ALSO_BREAKING = [
   '  * BREAKING CHANGE: the old flag is gone',
   '**Breaking:** the old flag is gone',
   '- **Breaking changes**: the old flag is gone',
+  'BREAKING CHANGE: no longer reads the old flag',
+  'Breaking changes: none of the old flags work',
+  'Breaking changes: none\n\nBREAKING CHANGE: the old flag is gone',
 ];
 
 for (const body of ALSO_BREAKING) {
@@ -71,6 +74,19 @@ test('the word alone marks nothing', () => {
     'No breaking changes.',
     'Adds --allow-breaking: it answers the question.',
     'breaking-point: where a line ends',
+  ]) {
+    assert.equal(classify('Add export', body).breaking, false, body);
+  }
+});
+
+test("a template's line for it that says there are none marks nothing", () => {
+  for (const body of [
+    'Breaking changes: none',
+    'BREAKING CHANGE: No.',
+    '- **Breaking changes:** n/a',
+    '**Breaking changes: none**',
+    'BREAKING CHANGES:\n\nNone\n\nRefs: 12',
+    'breaking: false',
   ]) {
     assert.equal(classify('Add export', body).breaking, false, body);
   }

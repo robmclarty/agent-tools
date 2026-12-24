@@ -67,10 +67,11 @@ On `planned` the JSON states every fact of the release, so work none of them out
    The engine marks one that says so in a set form, `feat!:` or a line that starts with
    `BREAKING CHANGE:`, and has asked already where the version was too small for it.
 
-   **Read the bodies for a commit that says it in other words.** It needs a major from 1.0.0
-   on, and before that a minor or what `semver.preOneBreaking` in the config says. When this
-   version is less, call `abort`, show the commit and ask, as under "Steps — confirm". Don't
-   ask for the first release, or once the user has passed `--allow-breaking`.
+   **Read the subjects and bodies for a commit that says it in other words,** like
+   `fix: … (BREAKING)`. It needs a major from 1.0.0 on, and before that a minor or what
+   `semver.preOneBreaking` in the config says. When this version is less, call `abort`, show
+   the commit and ask, as under "Steps — confirm". Don't ask for the first release, or once
+   the user has passed `--allow-breaking`.
 
 3. **Heed the repo's notes.** When `notes` is non-null it holds repo-specific workflow
    guidance (CI publish gates, why verify is skipped, etc.) that the config can't express.
@@ -182,8 +183,9 @@ The answer has every fact that `planned` has, and `section`: what the engine wou
 the release's heading. Nothing was written, so there is nothing to edit, finish or abort.
 
 Tell the user what the release would be: `old` → `new`, its `tag`, each file that would
-change, and whether it would be pushed. If a body says in other words that it breaks something
-and this version is less than that needs (step 2 above), say so: the release would stop there.
+change, and whether it would be pushed. If a commit says in other words that it breaks
+something and this version is less than that needs (step 2 above), say so: the release would
+stop there.
 Then print its section. Where that has a marker, draft the missing text as step 4 above says,
 in your reply alone. Stop there: the release is an invocation of its own, the same arguments
 without `--dry-run`.
