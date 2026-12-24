@@ -165,7 +165,7 @@ export function finish(root) {
 // repository that starts out with its first version written in has none, and there the last
 // commit will do if its changelog has notes for the version. Once something was released, the
 // last commit can be any work since, and only a person can say which one was the release.
-function commit_to_tag(root, { marker, changelog }, version, values) {
+function commit_to_tag(root, { marker, changelog, publish }, version, values) {
   const marked = release_commit(root, marker, version);
   if (marked !== null) return marked;
   const head = git(root, ['rev-parse', 'HEAD']).trim();
@@ -173,7 +173,8 @@ function commit_to_tag(root, { marker, changelog }, version, values) {
     refuse('nothing_to_release', `no commit marks a release of ${values.version}, and ${changelog.path} has no section for it, so there is nothing to tag.`);
   }
   if (has_release(root, marker)) {
-    refuse('nothing_to_release', `${changelog.path} has a section for ${values.version}, but no commit is called "${fill(marker.commit, values)}", so there's no telling which one released it. Find that commit and tag it by hand: \`git tag -a ${values.tag} -m ${values.tag} <commit>\`.`);
+    const and_push = publish.pushTag ? ` \`push\` won't know of that one, so send it by hand too: \`git push origin ${values.tag}\`.` : '';
+    refuse('nothing_to_release', `${changelog.path} has a section for ${values.version}, but no commit is called "${fill(marker.commit, values)}", so there's no telling which one released it. Find that commit and tag it by hand: \`git tag -a ${values.tag} -m ${values.tag} <commit>\`.${and_push}`);
   }
   return head;
 }

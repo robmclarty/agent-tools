@@ -73,6 +73,12 @@ for (const [how, commits] of Object.entries(RELEASED)) {
   });
 }
 
+test('nothing_to_release: whoever makes the tag by hand hears that it has to be pushed, where tags are', (t) => {
+  const message = (publish) => refused(repo_with(t, { commits: RELEASED['by a commit'], publish }), '--tag-only').message;
+  assert.match(message({ pushTag: true }), /by hand too: `git push origin v1\.2\.3`/);
+  assert.doesNotMatch(message({ pushBranch: true }), /git push/);
+});
+
 test('nothing_to_release: an earlier release on another branch counts too', (t) => {
   const root = repo_with(t, { commits: ['feat: add export'] });
   git(root, 'switch', '-q', '-c', 'maintenance');
