@@ -144,16 +144,17 @@ On `planned` the JSON states every fact of the release, so work none of them out
      Continue.
    - `invalid_changelog` → nothing has changed. Mend each of the `problems` in the section and
      call `finish` again.
-   - `verify_failed` → the release did not happen: every file is back as it was before
-     `plan`. Show `command` and `tail`, and stop. The user fixes the cause and starts over.
+   - `verify_failed` → the release did not happen: its files are back as they were before
+     `plan`. A file that the check itself wrote is still there. Show `command` and `tail`, and
+     stop. The user fixes the cause and starts over.
    - `commit_failed` → a hook, or git itself, turned the commit down. Everything is staged and
      nothing is committed. Show `output` and stop. Once the user has fixed the cause, call
      `finish` again, or `abort` if they'd rather not. Never retry on your own, amend, or
      bypass a hook.
    - `error` → "Steps — error".
 
-   **If the user calls the release off before that,** call `abort`. It puts every file back as
-   it was before `plan` and answers `aborted`.
+   **If the user calls the release off before that,** call `abort`. It puts the release's files
+   back as they were before `plan` and answers `aborted`.
 
 7. **Call `push`.** When `push.confirm` in the answer to `finish` is true, first tell the user
    exactly what the push triggers (use the notes from step 3 — e.g. a tag push that starts a

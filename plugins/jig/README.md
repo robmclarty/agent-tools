@@ -186,7 +186,7 @@ starts whatever your CI does with one. `publish.confirm` has you asked first.
    after them covers everything since the last final one.
 3. The engine checks the section, runs your narrow verify command (if any), and
    commits and tags exactly the release's files, with your marker convention. If the
-   check fails, every file goes back to what it was. If somebody commits or stages
+   check fails, those files go back to what they were. If somebody commits or stages
    something while it runs, nothing is committed and you hear what it was. Nothing is
    retried, amended or forced past a hook.
 4. The engine pushes the branch, then the tag, whichever your config asks for, after
@@ -295,7 +295,7 @@ node "$JIG_ROOT/scripts/version/release.mjs" plan patch --dry-run # the release'
 node "$JIG_ROOT/scripts/version/release.mjs" plan patch           # bump; JSON states the release's facts
 node "$JIG_ROOT/scripts/version/release.mjs" finish               # commit and tag it, once its section is written
 node "$JIG_ROOT/scripts/version/release.mjs" push                 # send the branch and the tag, per config
-node "$JIG_ROOT/scripts/version/release.mjs" abort                # or put every file back
+node "$JIG_ROOT/scripts/version/release.mjs" abort                # or put its files back
 node "$JIG_ROOT/scripts/version/release.mjs" plan --tag-only      # tag a release that has none
 node "$JIG_ROOT/scripts/version/release.mjs" plan --repair-skew   # realign targets, no bump
 ```

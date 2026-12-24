@@ -9,7 +9,7 @@
  *   plan <arguments>   check everything, write the versions and an empty section
  *   finish             check the section, run `verify`, commit and tag
  *   push               send the branch and the tag, whichever the config asks for
- *   abort              instead of `finish`: put every file back
+ *   abort              instead of `finish`: put the release's files back
  *
  * The arguments of `plan` are the skill's raw `$ARGUMENTS`:
  *
@@ -66,7 +66,7 @@
  *                      first, and the config's follow_ups)
  *   invalid_changelog  nothing is changed. `finish` can run again once the problems are
  *                      gone: problems
- *   verify_failed      every file is back as it was before `plan`: command, exit, tail
+ *   verify_failed      the release's files are back as they were: command, exit, tail
  *   commit_failed      a hook, or git itself, turned the commit down. Everything is still
  *                      staged, for `finish` or `abort`: output
  *   pushed             the `branch` and the `tag` that origin has now, null for one that the
@@ -74,7 +74,7 @@
  *   push_skipped       nothing was sent. The `reason` is `not_configured` or `no_remote`
  *   push_failed        the `step` that failed, `branch` or `tag`, and its `output`. `push` can
  *                      run again
- *   aborted            every file is back as it was before `plan`: old, new, restored
+ *   aborted            the release's files are back as they were: old, new, restored
  *
  * In a plan, `tag` is null for a repository that makes none, and `kind` is `release`
  * or `prerelease`.
