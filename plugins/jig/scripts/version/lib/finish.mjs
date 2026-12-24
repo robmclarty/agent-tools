@@ -13,7 +13,7 @@ import { load_config } from './config.mjs';
 import { ask_git, attempt_git, current_branch, git, staged_paths, tail } from './git.mjs';
 import { has_release, release_commit } from './markers.mjs';
 import { check_branch, check_prerelease, check_remote, check_tag, check_tree, check_versions } from './preflight.mjs';
-import { push_ahead } from './push.mjs';
+import { parts_to_push, push_ahead } from './push.mjs';
 import { refuse } from './refusal.mjs';
 import { is_prerelease, parse_version } from './semver.mjs';
 import { read_state, sort_changes, undo_release, write_state } from './state.mjs';
@@ -154,7 +154,8 @@ export function finish(root) {
     if (stopped !== null) return stopped;
   }
   // Written down before anything else can go wrong: from here on there's nothing to put back.
-  const committed = { ...state, sha: state.sha ?? git(root, ['rev-parse', 'HEAD']).trim() };
+  const sha = state.sha ?? git(root, ['rev-parse', 'HEAD']).trim();
+  const committed = { ...state, sha, push: parts_to_push(state, config.publish) };
   write_state(root, committed);
   make_tag(root, committed, '`finish`');
   return { mode: 'finished', ...release_facts(root, committed, config, values) };
@@ -192,7 +193,8 @@ export function tag_only(root) {
 
   const sha = commit_to_tag(root, config, version, values);
   check_remote(root, config, values.tag);
-  const state = { branch: current_branch(root), new: current, tag: values.tag, date: values.date, sha };
+  const release = { branch: current_branch(root), new: current, tag: values.tag, date: values.date, sha };
+  const state = { ...release, push: parts_to_push(release, publish) };
   make_tag(root, state, '`--tag-only`');
   write_state(root, state);
   return { mode: 'tagged', ...release_facts(root, state, config, values) };

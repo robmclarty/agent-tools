@@ -113,6 +113,27 @@ test('a release goes out whatever is checked out by then', (t) => {
   assert.equal(on_remote(remote, 'main'), released);
 });
 
+test('what goes out is what `finish` said, whatever config is checked out by then', (t) => {
+  const root = repo_with(t, BOTH);
+  const remote = add_remote(root);
+  const { sha: released } = finished(root);
+  git(root, 'switch', '-q', '-c', 'next', 'HEAD~1');
+  git(root, 'rm', '-q', '.claude/version.json');
+  git(root, 'commit', '-q', '-m', 'chore: release some other way');
+  assert.deepEqual(push(root), { mode: 'pushed', branch: 'main', tag: 'v1.2.4' });
+  assert.equal(on_remote(remote, 'v1.2.4'), released);
+});
+
+test('a config that changes after `finish` counts once `finish` has read it', (t) => {
+  const root = repo_with(t, {});
+  const remote = add_remote(root);
+  const { sha: released } = finished(root);
+  write(root, { '.claude/version.json': { targets: [PACKAGE], publish: { pushTag: true } } });
+  assert.equal(release(root, 'finish').out.push.tag, true);
+  assert.deepEqual(push(root), { mode: 'pushed', branch: null, tag: 'v1.2.4' });
+  assert.equal(on_remote(remote, 'v1.2.4'), released);
+});
+
 test('a release made on a detached HEAD goes out with its tag', (t) => {
   const root = repo_with(t, { pushTag: true });
   const remote = add_remote(root);

@@ -5,7 +5,6 @@
 // run again: what got through isn't sent twice, even if somebody has pushed to the branch
 // since.
 
-import { load_config } from './config.mjs';
 import { ask_git, attempt_git, has_remote } from './git.mjs';
 import { refuse } from './refusal.mjs';
 import { clear_state, read_state } from './state.mjs';
@@ -14,7 +13,7 @@ import { clear_state, read_state } from './state.mjs';
 const PUSH_TIMEOUT = 10 * 60 * 1000;
 
 // The parts of a release that the config wants sent.
-function parts_to_push({ tag }, { pushBranch, pushTag }) {
+export function parts_to_push({ tag }, { pushBranch, pushTag }) {
   return { branch: pushBranch, tag: pushTag && tag !== null };
 }
 
@@ -52,7 +51,8 @@ export function push(root) {
   if (state === null) refuse('no_plan', 'no release is waiting here to be pushed.');
   if (state.sha === undefined) refuse('no_plan', `${state.new} is planned and not committed yet. \`finish\` comes first.`);
 
-  const { branch, tag } = parts_to_push(state, load_config(root).publish);
+  // What `finish` said would go. Another branch can be checked out by now, with another config.
+  const { branch, tag } = state.push;
   const reason = !branch && !tag ? 'not_configured' : !has_remote(root) ? 'no_remote' : null;
   if (reason !== null) {
     clear_state(root);

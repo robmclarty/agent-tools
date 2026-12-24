@@ -9,9 +9,10 @@
 //   paths              the files that `plan` changed
 //   extra              the ones that the config lets a release edit besides
 //   sha                the release commit, once `finish` has made it
+//   push               from then on, whether the `branch` and the `tag` are to be sent
 //
 // A release that was committed by hand and only gets a tag has its `branch`, `new`, `tag`,
-// `date` and `sha`, which is what `push` needs.
+// `date`, `sha` and `push`, which is what `push` needs.
 
 import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { normalize, resolve } from 'node:path';
