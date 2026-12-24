@@ -311,8 +311,8 @@ on `error_type`:
   the message. Never delete a tag or a section to get past it; stop.
 - `network` → the remote didn't answer. Relay the message; stop.
 - `nothing_to_release` → no commit since the last release, or only ones that the config
-  keeps out. For `--tag-only`: no sign that the current version was ever released. The tree
-  was left untouched. Relay the message; stop.
+  keeps out. For `--tag-only`: no commit that says it released the current version, and
+  picking one is up to the user. The tree was left untouched. Relay the message; stop.
 - `prerelease_disabled` → the user asked for a release candidate, and this repo's config
   doesn't allow them. Relay the message; don't change the config on your own; stop.
 - `no_plan`, `head_moved` → a later call found no release that fits the repository any more.

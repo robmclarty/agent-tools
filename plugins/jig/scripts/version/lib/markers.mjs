@@ -27,8 +27,8 @@ export function release_in(subject, marker) {
   return null;
 }
 
-function tagged_releases(root, marker) {
-  const tags = ask_git(root, ['tag', '--merged', 'HEAD']) ?? '';
+function tagged_releases(root, marker, where = ['--merged', 'HEAD']) {
+  const tags = ask_git(root, ['tag', ...where]) ?? '';
   return tags.split('\n')
     .map((tag) => ({ kind: 'tag', ref: `refs/tags/${tag}`, version: version_in(tag, marker.tagName) }))
     .filter(({ version }) => version !== null);
@@ -42,6 +42,11 @@ function committed_releases(root, marker) {
       return { kind: 'commit', ref: sha, version: release_in(subject.join(' '), marker) };
     })
     .filter(({ version }) => version !== null);
+}
+
+// Whether anything was released here yet. A tag tells of a release on any branch.
+export function has_release(root, marker) {
+  return committed_releases(root, marker).length > 0 || tagged_releases(root, marker, []).length > 0;
 }
 
 // The newest commit that marks the release of `version`, or null when none does.

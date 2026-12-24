@@ -161,8 +161,9 @@ Tag a release that was committed by hand and never tagged, without bumping anyth
 /jig:version --tag-only
 ```
 
-The tag goes on the newest commit that marks the current version. Without one it goes on the
-last commit, if the changelog has a section for that version, and otherwise nothing happens.
+The tag goes on the newest commit that marks the current version. In a repo that has released
+nothing yet the last commit will do, if the changelog has a section for that version. Anywhere
+else you hear how to tag the right commit by hand.
 
 ### What a release does
 

@@ -11,7 +11,7 @@ import { join, normalize } from 'node:path';
 import { extract_section, heading_anchor, read_changelog, section_problems, today } from './changelog.mjs';
 import { load_config } from './config.mjs';
 import { ask_git, attempt_git, current_branch, git, staged_paths, tail } from './git.mjs';
-import { release_commit } from './markers.mjs';
+import { has_release, release_commit } from './markers.mjs';
 import { check_branch, check_prerelease, check_remote, check_tag, check_tree, check_versions } from './preflight.mjs';
 import { push_ahead } from './push.mjs';
 import { refuse } from './refusal.mjs';
@@ -160,9 +160,24 @@ export function finish(root) {
   return { mode: 'finished', ...release_facts(root, committed, config, values) };
 }
 
-// The tag goes on the newest commit that marks the current version. Without one the last
-// commit will do if its changelog has notes for the version, which is how a repository starts
-// out: with its first version written in. Whatever stops a release stops this.
+// The commit that a tag for the current version belongs on: the newest one that marks it. A
+// repository that starts out with its first version written in has none, and there the last
+// commit will do if its changelog has notes for the version. Once something was released, the
+// last commit can be any work since, and only a person can say which one was the release.
+function commit_to_tag(root, { marker, changelog }, version, values) {
+  const marked = release_commit(root, marker, version);
+  if (marked !== null) return marked;
+  const head = git(root, ['rev-parse', 'HEAD']).trim();
+  if (notes_in(root, head, changelog, values) === null) {
+    refuse('nothing_to_release', `no commit marks a release of ${values.version}, and ${changelog.path} has no section for it, so there is nothing to tag.`);
+  }
+  if (has_release(root, marker)) {
+    refuse('nothing_to_release', `${changelog.path} has a section for ${values.version}, but no commit is called "${fill(marker.commit, values)}", so there's no telling which one released it. Find that commit and tag it by hand: \`git tag -a ${values.tag} -m ${values.tag} <commit>\`.`);
+  }
+  return head;
+}
+
+// Whatever stops a release stops this.
 export function tag_only(root) {
   check_tree(root);
   const config = load_config(root);
@@ -175,11 +190,7 @@ export function tag_only(root) {
   const values = values_for(current, today(changelog), marker);
   check_tag(root, values.tag);
 
-  const head = git(root, ['rev-parse', 'HEAD']).trim();
-  const sha = release_commit(root, marker, version) ?? (notes_in(root, head, changelog, values) === null ? null : head);
-  if (sha === null) {
-    refuse('nothing_to_release', `no commit marks a release of ${current}, and ${changelog.path} has no section for it, so there is nothing to tag.`);
-  }
+  const sha = commit_to_tag(root, config, version, values);
   check_remote(root, config, values.tag);
   const state = { branch: current_branch(root), new: current, tag: values.tag, date: values.date, sha };
   make_tag(root, state, '`--tag-only`');

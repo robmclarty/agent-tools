@@ -58,6 +58,29 @@ test('without such a commit the last one is tagged, if its changelog has notes f
   assert.equal(sha(root, 'v1.2.3'), sha(root));
 });
 
+// The last commit is only as good as a release where nothing was released yet. After that it can
+// be work that came later, and its tag would send that out under notes that don't mention it.
+const RELEASED = {
+  'by a commit': ['v1.2.2', 'feat: add export', 'v1.2.3 (#45)', 'fix: quote names'],
+  'by a tag': [{ subject: 'feat: start over', tag: 'v1.2.2' }, 'feat: add export', 'Release 1.2.3', 'fix: quote names'],
+};
+
+for (const [how, commits] of Object.entries(RELEASED)) {
+  test(`nothing_to_release: with an earlier release marked ${how}, a person has to say which commit it was`, (t) => {
+    const { type, message } = refused(repo_with(t, { commits }), '--tag-only');
+    assert.equal(type, 'nothing_to_release');
+    assert.match(message, /no commit is called "v1\.2\.3".*`git tag -a v1\.2\.3 -m v1\.2\.3 <commit>`/);
+  });
+}
+
+test('nothing_to_release: an earlier release on another branch counts too', (t) => {
+  const root = repo_with(t, { commits: ['feat: add export'] });
+  git(root, 'switch', '-q', '-c', 'maintenance');
+  commit(root, 'fix: quote names', { tag: 'v1.2.2' });
+  git(root, 'switch', '-q', 'main');
+  assert.equal(refused(root, '--tag-only').type, 'nothing_to_release');
+});
+
 test('nothing_to_release: a version that was never released has nothing to tag', (t) => {
   for (const files of [{ 'CHANGELOG.md': '# Changelog\n\n## v1.2.30 — 2026-01-01\n\n- Export.\n' }, { 'CHANGELOG.md': '# Changelog\n' }]) {
     const { type, message } = refused(repo_with(t, { commits: ['v1.2.2', 'feat: add export'], files }), '--tag-only');
