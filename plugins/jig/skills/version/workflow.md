@@ -10,8 +10,8 @@ Use the single preflight result and the repository settings it contains. Never r
 - `mode: "error"` — stop and follow the error instructions below.
 
 On a successful bump the JSON carries everything you need: `new` is the authoritative
-version (**never recompute it**), `since` is the SHA of the previous release (the left
-boundary for the changelog commit range; `null` means initial release), `files[]` lists
+version (**never recompute it**), `since` is the SHA of the previous release (`null` means
+initial release), `commits` are the ones since then, `files[]` lists
 every rewrite with per-file `old`/`changed`/`skewed`, `changelog` says whether the
 changelog `exists` and whether its first `##` entry is an Unreleased section to promote
 (`unreleased`: its `line`, `heading`, and `has_entries`, or null), and `settings` is the repo config
@@ -29,16 +29,20 @@ behavior, and `notes` (path to a repo-local `.claude/version.md`, or null).
    non-empty, the listed files were out of step and have been force-aligned as part of
    this bump — include that fact in the final report (it's a heads-up, not an error).
 
-3. **Fetch the commit range** using `since`:
-   - SHA: `git log <since>..HEAD --no-merges --pretty=format:'%h %s'`
-   - `null`: `git log --no-merges --pretty=format:'%h %s'` (initial release)
+3. **Read the commits.** `commits` is what the release is made of, newest first, without
+   merges, earlier releases and what the config keeps out (`excluded` counts the last).
+   Each has its `subject` and `body`, its `type` and `scope` where the subject is
+   conventional, and `section_hint`, the section that type usually belongs in. The hint
+   is a start: what the change means to a reader decides.
 
-   If the range is empty, stop: nothing to release. The bump already happened on disk,
-   so tell the user to `git restore` the files in `files[]` if they agree there's
-   nothing to ship.
+   - `truncated` is true → some bodies were cut or left out. `git show <sha>` has the
+     whole of one that matters.
+   - `omitted` is above 0 → that many of the oldest commits didn't fit. Read their
+     subjects before drafting: `git log --no-merges --format='%h %s' <since>..HEAD`, or
+     without the range when `since` is null.
 
-   Check the range (including bodies) for breaking changes now. Follow the
-   breaking-change warning below before continuing.
+   If a commit is `breaking`, or its body says in other words that it breaks something,
+   follow the breaking-change warning below before continuing.
 
 4. **Read the repo notes if present.** If `settings.notes` is non-null, read that file —
    it holds repo-specific workflow guidance (CI publish gates, why verify is skipped,
@@ -231,6 +235,8 @@ for those failures. Branch on `error_type`:
   doesn't hold a version where the config says. The tree was left untouched. Relay the
   message, which names the key or the file; suggest the version skill with `init` only
   when there is no config yet; stop.
+- `nothing_to_release` → no commit since the last release, or only ones that the config
+  keeps out. The tree was left untouched. Relay the message; stop.
 - `prerelease_disabled` → the user asked for a release candidate, and this repo's config
   doesn't allow them. Relay the message; don't change the config on your own; stop.
 - `runtime` → relay the message and stop. Don't speculate or retry.
@@ -239,7 +245,8 @@ In every error case: no edits, no git operations, no retry.
 
 ## When NOT to use this skill
 
-- Nothing has changed since the last release — step 3 finds an empty range.
+- Nothing has changed since the last release — the engine stops with
+  `nothing_to_release`.
 - Editing an existing changelog entry or retro-tagging an old commit — different,
   manual workflows.
 
@@ -256,8 +263,6 @@ In every error case: no edits, no git operations, no retry.
   a separate invocation with `major`.
 - **Changelog exists but has no `# Changelog` heading.** Prepend the heading plus the
   new section; leave old content untouched.
-- **Merge commits in the range.** Drop them from the summary unless they introduced
-  something the other commits don't cover.
 - **Verify fails (step 7).** The rollback branches on whether the changelog existed
   before this run — that's why step 6 records it.
 - **Mixed changelog styles.** Old entries in a different format stay as they are; only

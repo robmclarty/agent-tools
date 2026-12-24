@@ -22,7 +22,8 @@
  * Always emits exactly one JSON object to stdout — the skill consumes this
  * directly. The `mode` field tells the caller what happened:
  *
- *   { mode: 'bump',        old, new, since, since_kind, files: [...], changed_count, skew_healed, changelog, settings }
+ *   { mode: 'bump',        old, new, since, since_kind, files: [...], changed_count, skew_healed,
+ *                          changelog, settings, excluded, omitted, truncated, commits: [...] }
  *   { mode: 'repair-skew', old, new,        files: [...], changed_count, settings }
  *   { mode: 'init',        root, existing, candidates, markers }
  *   { mode: 'usage',       message, candidates }
@@ -34,8 +35,13 @@
  * `since` on a successful bump is the SHA of the previous release, and `since_kind`
  * says whether a `tag` or a `commit` subject showed it. The newest one by version
  * counts: before a candidate a release of any kind, before a final release the last
- * final one. The skill uses it as the left boundary for the CHANGELOG commit range;
- * null means no prior release (initial release).
+ * final one. Null means no prior release (initial release).
+ *
+ * `commits` are the ones since then, for the changelog: newest first, each with its
+ * `sha`, `type`, `scope`, `breaking`, `subject`, `body` and `section_hint`. `excluded`
+ * counts the ones that `range.exclude` keeps out. `truncated` says that a body was cut
+ * for length, and `omitted` counts the oldest commits when even the subjects are too
+ * many. With nothing to list there is nothing to release, and the bump stops.
  *
  * `changelog` on a successful bump says whether the configured changelog
  * exists and whether its first `##` entry is an Unreleased section
@@ -69,6 +75,7 @@ import { load_config, settings_for } from './lib/config.mjs';
 import { check_clean_tree, find_repo_root } from './lib/git.mjs';
 import { detect_repo } from './lib/init.mjs';
 import { previous_release } from './lib/markers.mjs';
+import { fit_range, read_range } from './lib/range.mjs';
 import { refuse } from './lib/refusal.mjs';
 import { next_version, parse_version } from './lib/semver.mjs';
 import { read_target_version, resolve_targets, run_driver, write_target_version } from './lib/targets.mjs';
@@ -128,6 +135,12 @@ function plan_bump(root, request) {
   const { version: next, error } = next_version(current, request, prerelease);
   if (error) return usage(root, error);
   const since = previous_release(root, config.marker, parse_version(next));
+  const { commits, excluded } = read_range(root, since?.sha ?? null, config);
+  if (commits.length === 0) {
+    const start = since ? `the last one (${since.sha.slice(0, 9)})` : 'the first commit';
+    const kept_out = excluded > 0 ? ` Commits kept out by \`range.exclude\`: ${excluded}.` : '';
+    refuse('nothing_to_release', `there is nothing to release since ${start}.${kept_out}`);
+  }
 
   let files;
   if (config.driver) {
@@ -159,6 +172,9 @@ function plan_bump(root, request) {
     skew_healed: files.filter((f) => f.skewed).map((f) => f.rel),
     changelog: read_changelog(root, config.changelog),
     settings: settings_for(root, config),
+    // Last, since the list can be long.
+    excluded,
+    ...fit_range(commits),
   };
 }
 

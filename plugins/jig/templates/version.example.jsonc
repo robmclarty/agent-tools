@@ -44,6 +44,15 @@
                                        // e.g. ["chore: bump version to {version}"]
   },
 
+  // Which commits since the last release the changelog is drafted from, and how.
+  "range": {
+    "bodies": true,                    // hand over each commit's body, not its subject alone
+    "exclude": [],                     // regexes: a commit whose subject matches is left out,
+                                       // e.g. ["^chore\\(plan\\):"]
+    "typeMap": null                    // move a commit type to another section, or to none:
+                                       // { "perf": "Fixed", "docs": null }
+  },
+
   // Release candidates (`minor --pre rc`, `pre`, `release`). Enable them once the repo's
   // CI publishes a tag with a `-` in it as a prerelease and not as the latest release.
   "semver": {

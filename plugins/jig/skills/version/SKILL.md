@@ -3,7 +3,7 @@ name: version
 description: Bump the project version via the config-driven bump engine, summarize every commit since the last release into a CHANGELOG section, and commit/tag/push per the repo's .claude/version.json. Also supports `init` to generate that config (migrating any existing bespoke version skill) and `--repair-skew` to realign version files without bumping. Use when cutting a release.
 argument-hint: "[major|minor|patch [--pre rc] | pre | release | --repair-skew | init]"
 disable-model-invocation: true
-allowed-tools: Read, Edit, Write, Glob, Bash(node ${CLAUDE_PLUGIN_ROOT}/scripts/version/release.mjs*), Bash(git log*), Bash(git diff*), Bash(git describe*), Bash(git status*), Bash(git add *), Bash(git commit *), Bash(git tag *), Bash(git push origin *), Bash(git ls-remote*), Bash(git restore *), Bash(node -e *), Bash(date *), Bash(cat *)
+allowed-tools: Read, Edit, Write, Glob, Bash(node ${CLAUDE_PLUGIN_ROOT}/scripts/version/release.mjs*), Bash(git log*), Bash(git show*), Bash(git diff*), Bash(git describe*), Bash(git status*), Bash(git add *), Bash(git commit *), Bash(git tag *), Bash(git push origin *), Bash(git ls-remote*), Bash(git restore *), Bash(node -e *), Bash(date *), Bash(cat *)
 ---
 
 # version
@@ -36,6 +36,9 @@ No default; fail fast on anything else.
 ## Preflight context
 
 - Engine result: !`node ${CLAUDE_PLUGIN_ROOT}/scripts/version/release.mjs plan $ARGUMENTS`
+
+If that is the path of a file and a preview, the result was too long to show here: read
+the whole file first.
 
 Read and follow `${CLAUDE_PLUGIN_ROOT}/skills/version/workflow.md` with that JSON.
 Never rerun preflight. Use plain git verbs from the repo root (no `git -C`),
