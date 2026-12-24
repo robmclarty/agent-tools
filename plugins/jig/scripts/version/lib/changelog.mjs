@@ -1,8 +1,22 @@
-import { existsSync, readFileSync } from 'node:fs';
-import { join } from 'node:path';
+// The changelog: what a release's heading says, where its section goes, and what CI will find
+// of it.
+//
+// The engine writes everything but the prose. Where that belongs it leaves a marker, one line
+// that says which of the two jobs is left.
+
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { parse_version } from './semver.mjs';
 import { escape_regex, fill } from './text.mjs';
 
 export const UNRELEASED_RE = /^##\s+\[?unreleased\]?\s*$/i;
+const REFERENCE_RE = /^\[v?([^\]]+)\]:\s/;
+
+// `draft` stands where the body goes. `review` comes after entries that were written as the
+// work went, which somebody has to hold against the commits.
+export const MARKERS = { draft: '<!-- version:draft -->', review: '<!-- version:review -->' };
+
+// ---------------------------------------------------------------- the heading
 
 // The heading of a release, from the config's template. `values` hold its `version`, `tag`
 // and `date`. The first release can have one of its own.
@@ -28,28 +42,91 @@ export function heading_anchor({ heading, extract }, { version, tag }) {
   return new RegExp(`^${escape_regex(text)}${/[0-9A-Za-z]$/.test(text) ? '(?![0-9A-Za-z.+-])' : ''}`);
 }
 
-// The changelog's state as the skill needs it. `unreleased` is non-null when
-// the first `##` heading is an Unreleased section: its 1-based `line`, the
-// `heading` as written, and `has_entries`, true when the section holds any
-// text besides blank lines and `###` subheadings.
-export function read_changelog(root, changelog) {
-  const abs = join(root, changelog.path);
-  if (!existsSync(abs)) return { path: changelog.path, exists: false, unreleased: null };
-  const lines = readFileSync(abs, 'utf8').split('\n');
-  const first = lines.findIndex((l) => l.startsWith('## '));
-  if (first === -1 || !UNRELEASED_RE.test(lines[first])) {
-    return { path: changelog.path, exists: true, unreleased: null };
+// The notes CI takes for a release: what comes after its heading, up to the next one. Null
+// when nothing in the file has the heading.
+export function extract_section(text, anchor) {
+  const lines = text.split('\n');
+  const at = lines.findIndex((line) => anchor.test(line));
+  if (at === -1) return null;
+  const rest = lines.slice(at + 1);
+  const end = rest.findIndex(is_entry);
+  return (end === -1 ? rest : rest.slice(0, end)).join('\n').trim();
+}
+
+// ---------------------------------------------------------------- the section
+
+const is_entry = (line) => line.startsWith('## ');
+const is_blank = (line) => line.trim() === '';
+
+function without_trailing_blanks(lines) {
+  return lines.slice(0, lines.findLastIndex((line) => !is_blank(line)) + 1);
+}
+
+// Where the entries end: at the link references that close the file, or at its last line.
+function end_of_entries(lines) {
+  let at = lines.length;
+  while (at > 0 && (is_blank(lines[at - 1]) || REFERENCE_RE.test(lines[at - 1]))) at -= 1;
+  const reference = lines.findIndex((line, i) => i >= at && REFERENCE_RE.test(line));
+  return reference === -1 ? lines.length : reference;
+}
+
+// The changelog with a release's section in its place. `text` is null when there is no file
+// yet, and `body` is null for the model to write. Returns the new `text`, the `line` the
+// heading is on, the `marker` that is left in it or null, and the `action`:
+//
+//   create    the file starts here, with its preamble
+//   promote   the first entry was an Unreleased section, and is this release now
+//   insert    the section went above the newest release. A candidate goes below an
+//             Unreleased section, which waits for the release the candidate is for
+export function place_section(text, { heading, kind, body }, { preamble, unreleased }) {
+  const drafted = [heading, '', body ?? MARKERS.draft];
+  const left = body === null ? MARKERS.draft : null;
+  const placed = (action, above, section, below, marker) => ({
+    text: [...above, ...section, '', ...below].join('\n'), action, line: above.length + 1, marker,
+  });
+  const spaced = (above) => (above.length === 0 || is_blank(above.at(-1)) ? above : [...above, '']);
+
+  if (text === null || is_blank(text)) {
+    return placed('create', spaced(without_trailing_blanks(preamble.split('\n'))), drafted, [], left);
   }
-  const rest = lines.slice(first + 1);
-  const end = rest.findIndex((l) => l.startsWith('## '));
-  const body = end === -1 ? rest : rest.slice(0, end);
-  return {
-    path: changelog.path,
-    exists: true,
-    unreleased: {
-      line: first + 1,
-      heading: lines[first],
-      has_entries: body.some((l) => l.trim() !== '' && !l.startsWith('#')),
-    },
-  };
+
+  const lines = text.split('\n');
+  const end = end_of_entries(lines);
+  const [first = end, second = end] = lines.flatMap((line, i) => (i < end && is_entry(line) ? [i] : []));
+  const is_unreleased = first < end && UNRELEASED_RE.test(lines[first]);
+  if (!is_unreleased || kind === 'prerelease') {
+    const at = is_unreleased ? second : first;
+    return placed('insert', spaced(lines.slice(0, at)), drafted, lines.slice(at), left);
+  }
+
+  const above = [...lines.slice(0, first), ...(unreleased.keepEmpty ? [lines[first], ''] : [])];
+  const written = without_trailing_blanks(lines.slice(first + 1, second));
+  const has_entries = written.some((line) => !is_blank(line) && !line.startsWith('#'));
+  return has_entries
+    ? placed('promote', above, [heading, ...written, '', MARKERS.review], lines.slice(second), MARKERS.review)
+    : placed('promote', above, drafted, lines.slice(second), left);
+}
+
+// A link reference for the release, above the last one's, or at the end as the first.
+export function add_reference(text, version, url) {
+  const lines = text.split('\n');
+  const reference = `[${version}]: ${url}`;
+  const from = end_of_entries(lines);
+  const at = lines.findIndex((line, i) => i >= from && parse_version(REFERENCE_RE.exec(line)?.[1] ?? '') !== null);
+  if (at !== -1) return [...lines.slice(0, at), reference, ...lines.slice(at)].join('\n');
+  const above = without_trailing_blanks(lines);
+  return [...above, ...(REFERENCE_RE.test(above.at(-1)) ? [] : ['']), reference, ''].join('\n');
+}
+
+// ---------------------------------------------------------------- the file
+
+// Null when there is no file.
+export function read_changelog(root, path) {
+  const file = join(root, path);
+  return existsSync(file) ? readFileSync(file, 'utf8') : null;
+}
+
+export function write_changelog(root, path, text) {
+  mkdirSync(dirname(join(root, path)), { recursive: true });
+  writeFileSync(join(root, path), text);
 }

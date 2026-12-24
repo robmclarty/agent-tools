@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { version_in } from '../lib/markers.mjs';
 import { format_version } from '../lib/semver.mjs';
-import { commit, engine, git, scratch_repo, sha } from './helpers/repo.mjs';
+import { commit, engine, git, scratch_repo, sha, start_over } from './helpers/repo.mjs';
 
 const PACKAGE = { type: 'json', path: 'package.json', key: 'version' };
 
@@ -50,7 +50,7 @@ for (const [name, { kind, marker, subject, tag }] of Object.entries(WAYS)) {
     });
     const [, final, , , , candidate] = git(root, 'log', '--reverse', '--format=%H').split('\n');
     assert.deepEqual(since(root, 'pre'), { since: candidate, since_kind: kind });
-    git(root, 'restore', '.');
+    start_over(root);
     assert.deepEqual(since(root, 'release'), { since: final, since_kind: kind });
   });
 }

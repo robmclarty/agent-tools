@@ -30,8 +30,9 @@ test('the tag is the one the config names, and null where there are none', (t) =
 test('a candidate says that it is one', (t) => {
   const semver = { prerelease: { enabled: true } };
   assert.equal(planned(t, ['minor'], { semver }).kind, 'release');
-  const { kind, tag, heading, date } = planned(t, ['minor', '--pre', 'rc'], { semver });
-  assert.deepEqual({ kind, tag, heading }, { kind: 'prerelease', tag: 'v1.3.0-rc.1', heading: `## v1.3.0-rc.1 — ${date}` });
+  const { kind, tag, changelog, date } = planned(t, ['minor', '--pre', 'rc'], { semver });
+  assert.deepEqual({ kind, tag }, { kind: 'prerelease', tag: 'v1.3.0-rc.1' });
+  assert.equal(changelog.heading, `## v1.3.0-rc.1 — ${date}`);
 });
 
 // ---------------------------------------------------------------- date
@@ -70,9 +71,9 @@ for (const [heading, expected] of Object.entries(HEADINGS)) {
 test('the first release can have a heading of its own', (t) => {
   const changelog = { initialHeading: '## v{version} — initial release' };
   const first = planned(t, ['minor'], { version: '0.0.0', commits: ['feat: add search'], changelog });
-  assert.equal(first.heading, '## v0.1.0 — initial release');
+  assert.equal(first.changelog.heading, '## v0.1.0 — initial release');
   const later = planned(t, ['minor'], { changelog });
-  assert.equal(later.heading, `## v1.3.0 — ${later.date}`);
+  assert.equal(later.changelog.heading, `## v1.3.0 — ${later.date}`);
 });
 
 // ---------------------------------------------------------------- sections

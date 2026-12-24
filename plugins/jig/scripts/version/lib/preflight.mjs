@@ -5,8 +5,8 @@
 // and fetch nothing, so a refusal leaves the refs alone as well as the files.
 
 import { execFileSync } from 'node:child_process';
-import { existsSync, readFileSync } from 'node:fs';
-import { join, resolve } from 'node:path';
+import { existsSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { ask_git, git } from './git.mjs';
 import { refuse } from './refusal.mjs';
 import { is_enough, step_between } from './semver.mjs';
@@ -54,12 +54,20 @@ export function check_tag(root, tag) {
   refuse('tag_exists', `the tag ${tag} exists already, on ${commit}.`);
 }
 
+// A release whose heading CI can't find goes out without its notes, and nothing says so.
+export function check_anchor({ extract }, heading, anchor) {
+  if (anchor.test(heading)) return;
+  const cause = extract === null
+    ? "it doesn't start with what `changelog.heading` has ahead of the date"
+    : "`changelog.extract` doesn't match it";
+  refuse('config', `CI wouldn't find a release's notes under "${heading}": ${cause}.`);
+}
+
 // CI takes a release's notes from the first heading that matches, so of two sections for one
 // version only one is ever read.
-export function check_heading(root, path, anchor) {
-  const file = join(root, path);
-  if (!existsSync(file)) return;
-  const lines = readFileSync(file, 'utf8').split('\n');
+export function check_heading(path, text, anchor) {
+  if (text === null) return;
+  const lines = text.split('\n');
   const at = lines.findIndex((line) => anchor.test(line));
   if (at === -1) return;
   refuse(

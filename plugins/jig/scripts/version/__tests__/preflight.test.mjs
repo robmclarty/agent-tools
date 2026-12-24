@@ -184,9 +184,9 @@ for (const [style, [taken, ...others]] of Object.entries(HEADINGS)) {
 }
 
 test("heading_exists: what CI looks for can be the config's own pattern", (t) => {
-  const extract = '^## .*\\b{version}\\b';
-  assert.equal(refused(repo_headed(t, '## Example 1.2.4, in January', { extract }), 'patch').type, 'heading_exists');
-  assert.equal(bumped(repo_headed(t, '## Example 1.2.40, in January', { extract }), 'patch').new, '1.2.4');
+  const changelog = { heading: '## Example {version}, {date}', extract: '^## .*\\b{version}\\b' };
+  assert.equal(refused(repo_headed(t, '## Example 1.2.4, in January', changelog), 'patch').type, 'heading_exists');
+  assert.equal(bumped(repo_headed(t, '## Example 1.2.40, in January', changelog), 'patch').new, '1.2.4');
 });
 
 // ---------------------------------------------------------------- a breaking change

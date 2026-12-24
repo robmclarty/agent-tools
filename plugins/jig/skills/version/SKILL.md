@@ -8,12 +8,12 @@ allowed-tools: Read, Edit, Write, Glob, Bash(node ${CLAUDE_PLUGIN_ROOT}/scripts/
 
 # version
 
-Bump the project version, prepend a changelog section summarizing every commit since
+Bump the project version, add a changelog section summarizing every commit since
 the last release, and commit — in any repo, driven by that repo's `.claude/version.json`.
 The deterministic work — dirty-tree check, target resolution, semver math, every version
-rewrite, previous-release detection — happens in the plugin's `release.mjs` engine *before
-this skill begins reasoning*. The skill itself only summarizes commits, drafts prose,
-and runs git. All repo-to-repo variance (which files hold versions, release-marker
+rewrite, previous-release detection, the changelog section's heading and place — happens in
+the plugin's `release.mjs` engine *before this skill begins reasoning*. The skill itself only
+summarizes commits, drafts prose, and runs git. All repo-to-repo variance (which files hold versions, release-marker
 convention, changelog format, verify command, push behavior) lives in the config, which
 the engine echoes back as `settings` — never hardcode any of it.
 

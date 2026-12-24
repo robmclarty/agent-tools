@@ -102,7 +102,7 @@ test('patch reports the release range and Unreleased entry and writes once', t =
   assert.equal(bump.since, since);
   assert.equal(bump.new, '1.2.4');
   assert.equal(json(join(cwd, 'package.json')).version, bump.new);
-  assert.equal(bump.changelog.unreleased.has_entries, true);
+  assert.equal(bump.changelog.action, 'promote');
   assert.equal(bump.settings.changelog.style, 'flat');
 });
 

@@ -144,14 +144,15 @@ authoritative version without bumping; leaves changes uncommitted for review):
    a clean tree (a release commit must contain only the bump + changelog), the
    branch, the version files, a tag or changelog section that exists already, and
    that there is something to release. If a commit breaks something and the bump
-   doesn't say so, it asks first. Then it rewrites every configured version target
-   and reports the commits since the previous release.
-2. The skill summarizes those commits into a new changelog
-   section, under the heading and in the sections your config selects, and prints
-   it for you to see before it's written. If the changelog opens with an Unreleased section
-   (`## Unreleased` or `## [Unreleased]`) that already holds entries, the skill
-   promotes that section to the release instead, adding entries only for
-   commits it doesn't cover.
+   doesn't say so, it asks first. Then it rewrites every configured version target,
+   puts a section for the release in the changelog, under the heading your config
+   selects, and reports the commits since the previous release.
+2. The skill writes that section's text from the commits, in the sections your
+   config selects, and prints it for you to see before it's committed. If the
+   changelog opened with an Unreleased section (`## Unreleased` or `## [Unreleased]`)
+   that already held entries, that section is the release, and the skill only adds
+   entries for commits it doesn't cover. A release candidate leaves it alone and
+   gets a section below it.
 3. It runs your narrow verify command (if any), stages exactly the changed
    files, commits with your marker convention, and tags/pushes per config.
 

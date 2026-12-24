@@ -11,6 +11,7 @@
 //   engine(cwd, ...args)     the same for `plan`, given what the user typed
 //   bumped(root, ...args)    a bump that has to succeed, as the facts of a release
 //   refused(cwd, ...args)    a run that has to stop, checked to have changed nothing
+//   start_over(root)         put the tree back to the last commit, to run once more
 //   fingerprint(root)        everything a refusal has to leave as it was
 
 import assert from 'node:assert/strict';
@@ -121,6 +122,12 @@ export function scratch_repo(t, { files = {}, config, commits = ['v1.2.3', 'fix:
   return root;
 }
 
+// Back to the last commit, whatever a run left behind.
+export function start_over(root) {
+  git(root, 'reset', '-q', '--hard');
+  git(root, 'clean', '-q', '-f', '-d');
+}
+
 // A bare repository as `origin`, holding every branch and tag the scratch one has.
 export function add_remote(root) {
   const remote = join(dirname(root), 'origin.git');
@@ -190,14 +197,14 @@ export function bumped(root, ...args) {
     files: out.files.map(({ rel, old, changed, skewed }) => ({ rel, old, changed, skewed })),
     subject: marker.commit.replace('{version}', out.new),
     tag: out.tag,
-    heading: out.heading.replace(out.date, '{date}'),
+    heading: out.changelog.heading.replace(out.date, '{date}'),
     verify,
     push: { branch: publish.pushBranch, tag: publish.pushTag, confirm: publish.confirm },
     notes: notes === null ? null : read(root, notes),
   };
 }
 
-// The tracked files a run changed. The changelog is left out: v1 leaves it to the model.
+// The tracked files a run changed. The changelog is left out: v1 left it to the model.
 export function changed_files(root) {
   return git(root, 'diff', '--name-only', 'HEAD').split('\n').filter((rel) => rel !== '' && rel !== 'CHANGELOG.md');
 }

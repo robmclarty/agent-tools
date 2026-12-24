@@ -26,9 +26,10 @@
  * Always emits exactly one JSON object to stdout — the skill consumes this
  * directly. The `mode` field tells the caller what happened:
  *
- *   planned      the version files hold the new version, and these are its facts:
- *                old, new, tag, kind, date, heading, since, since_kind, files,
- *                changelog, format, settings, excluded, omitted, truncated, commits
+ *   planned      the version files hold the new version and the changelog its section,
+ *                and these are its facts: old, new, tag, kind, date, since,
+ *                since_kind, files, changelog, format, settings, excluded, omitted,
+ *                truncated, commits
  *   confirm      a question for the user: the version is only a `requested` bump, and
  *                `commits` that break something need a `required` one:
  *                reason, required, requested, commits, old, new
@@ -38,9 +39,8 @@
  *   init         root, existing, candidates, markers
  *   error        error_type, message
  *
- * In a plan, `tag` is null for a repository that makes none, `kind` is `release` or
- * `prerelease`, and `heading` is the changelog's heading for this release, finished:
- * CI finds the notes by it.
+ * In a plan, `tag` is null for a repository that makes none, and `kind` is `release`
+ * or `prerelease`.
  *
  * `since` is the commit of the previous release, and `since_kind` says whether a
  * `tag` or a `commit` subject showed it. The newest one by version counts: before a
@@ -53,12 +53,12 @@
  * for length, and `omitted` counts the oldest commits when even the subjects are too
  * many.
  *
- * `changelog` says whether the configured changelog
- * exists and whether its first `##` entry is an Unreleased section
- * (`## Unreleased` or keep-a-changelog's `## [Unreleased]`). When it is, the
- * skill promotes that section to the release instead of drafting a new one
- * from commit subjects, since a repo that keeps one writes its entries as it
- * goes. `format` is what a drafted section is made of.
+ * `changelog` says what was done to the file at `path`, and whether it `existed`. The
+ * `action` is `create`, `insert`, or `promote` when the first `##` entry was an
+ * Unreleased section (`## Unreleased` or keep-a-changelog's `## [Unreleased]`): that
+ * section is the release then, since a repo that keeps one writes its entries as it
+ * goes. `heading` is on `line`, and CI finds the notes by it. `marker` is the line to
+ * replace with what is still missing. `format` is what a drafted section is made of.
  *
  * Version targets come from config:
  *   targets[]  — static; the FIRST entry is authoritative (read from), the rest
@@ -80,14 +80,16 @@
  */
 
 import { parse_args } from './lib/args.mjs';
-import { heading_anchor, read_changelog, render_heading, today } from './lib/changelog.mjs';
+import {
+  add_reference, heading_anchor, place_section, read_changelog, render_heading, today, write_changelog,
+} from './lib/changelog.mjs';
 import { load_config, settings_for } from './lib/config.mjs';
 import { find_repo_root } from './lib/git.mjs';
 import { detect_repo } from './lib/init.mjs';
 import { previous_release } from './lib/markers.mjs';
 import {
-  breaking_question, check_branch, check_driver, check_heading, check_level, check_remote_tag, check_skew, check_tag,
-  check_tree,
+  breaking_question, check_anchor, check_branch, check_driver, check_heading, check_level, check_remote_tag, check_skew,
+  check_tag, check_tree,
 } from './lib/preflight.mjs';
 import { fit_range, read_range } from './lib/range.mjs';
 import { refuse } from './lib/refusal.mjs';
@@ -142,12 +144,18 @@ function plan_release(root, request, allow_breaking) {
   const { version: next, error } = next_version(current, request, semver.prerelease);
   if (error) return usage(root, error);
   const version = parse_version(next);
+  const kind = is_prerelease(version) ? 'prerelease' : 'release';
   const tag = fill(marker.tagName, { version: next });
   if (marker.tag) check_tag(root, tag);
-  check_heading(root, changelog.path, heading_anchor(changelog, { version: next, tag }));
-  const existing = read_changelog(root, changelog);
 
   const since = previous_release(root, marker, version);
+  const values = { version: next, tag, date: today(changelog) };
+  const heading = render_heading(changelog, values, since === null);
+  const anchor = heading_anchor(changelog, values);
+  check_anchor(changelog, heading, anchor);
+  const existing = read_changelog(root, changelog.path);
+  check_heading(changelog.path, existing, anchor);
+
   const { commits, excluded } = read_range(root, since?.sha ?? null, config);
   if (commits.length === 0) {
     const start = since ? `the last one (${since.sha.slice(0, 9)})` : 'the first commit';
@@ -160,23 +168,24 @@ function plan_release(root, request, allow_breaking) {
   if (marker.tag && asks_for_tag) check_remote_tag(root, tag);
 
   // A candidate is measured against the last final release, like the release it's for.
-  const last = is_prerelease(version) ? previous_release(root, marker, { ...version, pre: [] }) : since;
+  const last = kind === 'prerelease' ? previous_release(root, marker, { ...version, pre: [] }) : since;
   const question = breaking_question({ last: last?.version ?? null, next: version, commits, pre_one: semver.preOneBreaking });
   if (question !== null && !allow_breaking) return { mode: 'confirm', ...question, old: current, new: next };
 
-  const date = today(changelog);
+  const { text, action, line, marker: left } = place_section(existing, { heading, kind, body: null }, changelog);
+  const files = write_versions(root, config, targets, olds, next);
+  write_changelog(root, changelog.path, changelog.linkRef === null ? text : add_reference(text, next, fill(changelog.linkRef, values)));
   return {
     mode: 'planned',
     old: current,
     new: next,
     tag: marker.tag ? tag : null,
-    kind: is_prerelease(version) ? 'prerelease' : 'release',
-    date,
-    heading: render_heading(changelog, { version: next, tag, date }, since === null),
+    kind,
+    date: values.date,
     since: since?.sha ?? null,
     since_kind: since?.kind ?? null,
-    files: write_versions(root, config, targets, olds, next),
-    changelog: existing,
+    files,
+    changelog: { path: changelog.path, existed: existing !== null, action, heading, line, marker: left },
     format: { sections: changelog.sections, sectionStyle: changelog.sectionStyle, lead: changelog.lead },
     settings: settings_for(root, config),
     // Last, since the list can be long.
