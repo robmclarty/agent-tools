@@ -208,8 +208,10 @@ written.
 Show those commits and ask what the user wants: the `required` bump, or this version all the
 same. Then stop. The answer is an invocation of its own: the same arguments with `required`
 in place of the bump, or with `--allow-breaking` after them. `pre`, `release` and an exact
-version have no bump to replace. There it's `major --pre rc` for a candidate and the exact
-version, like `2.0.0`, for a release. Never choose for them.
+version have no bump to replace. For a candidate it's the `required` bump there, with `--pre`
+and the candidate's name. For a release it's the exact version that this bump leads to: a
+`minor` from 0.3.1-rc.2 is `0.4.0`, and a `major` from 1.3.0-rc.2 is `2.0.0`. Never choose
+for them.
 
 ## Steps — repair-skew
 

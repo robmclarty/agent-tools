@@ -92,6 +92,28 @@ test('a candidate moves on to a later name and never back', (t) => {
   assert.deepEqual(git(root, 'tag', '-l').split('\n'), ['v1.2.0-beta.1', 'v1.2.0-rc.1']);
 });
 
+// What the skill offers when a version is too small for a commit that breaks something.
+const TOO_SMALL = {
+  '0.3.0': { required: 'minor', pre: ['minor --pre rc', '0.4.0-rc.1'], release: ['0.4.0', '0.4.0'] },
+  '1.2.0': { required: 'major', pre: ['major --pre rc', '2.0.0-rc.1'], release: ['2.0.0', '2.0.0'] },
+};
+
+for (const [version, { required, ...offers }] of Object.entries(TOO_SMALL)) {
+  test(`a commit that breaks something moves the candidates after ${version} on to the next ${required}`, (t) => {
+    const root = repo_at(t, { version, changelog: `## v${version} — 2026-01-01\n\n- Start.\n` });
+    cut(root, 'patch --pre rc');
+    commit(root, 'feat!: drop the old flag');
+    for (const [line, [offer, leads_to]] of Object.entries(offers)) {
+      const { mode, required: needs } = engine(root, line).out;
+      assert.deepEqual({ mode, needs }, { mode: 'confirm', needs: required });
+      const { out } = engine(root, ...offer.split(' '), '--dry-run');
+      assert.deepEqual([out.mode, out.new], ['dry-run', leads_to], out.message);
+    }
+    // From a candidate the engine takes no bump alone, so that's no answer to `release`.
+    assert.equal(refused(root, required).type, 'usage');
+  });
+}
+
 test('nothing new since the last candidate is no reason to hold back the release', (t) => {
   const root = repo_at(t);
   cut(root, 'minor --pre rc');

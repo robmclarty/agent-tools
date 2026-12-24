@@ -77,6 +77,12 @@ test('the workflow says what to do with every answer and every error of the engi
   assert.deepEqual([...MODES, ...ERRORS].filter((name) => !told(name)), []);
 });
 
+test('for a candidate that breaks something the skill offers the bump it needs, and no fixed one', () => {
+  const [, steps] = read_skill('workflow.md').match(/\n## Steps — confirm\n(.*?)\n## /s);
+  assert.ok(steps.includes('the `required` bump there, with `--pre`'));
+  assert.deepEqual(code_in(steps).filter((code) => /^(?:patch|minor|major) --pre\b/.test(code)), []);
+});
+
 test('a push that origin turns down comes with the way out, in the workflow and the README', () => {
   // What is said of `push_failed`, up to the next answer or the end of the row.
   const [, step] = read_skill('workflow.md').match(/- `push_failed` →(.*?)\n   - `/s);
