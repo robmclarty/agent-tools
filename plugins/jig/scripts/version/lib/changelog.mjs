@@ -4,6 +4,19 @@ import { escape_regex, fill } from './text.mjs';
 
 export const UNRELEASED_RE = /^##\s+\[?unreleased\]?\s*$/i;
 
+// The heading of a release, from the config's template. `values` hold its `version`, `tag`
+// and `date`. The first release can have one of its own.
+export function render_heading({ heading, initialHeading }, values, is_first) {
+  return fill(is_first && initialHeading !== null ? initialHeading : heading, values);
+}
+
+// Today, by the calendar the config names.
+export function today({ date }, now = new Date()) {
+  if (date === 'utc') return now.toISOString().slice(0, 10);
+  const two = (n) => String(n).padStart(2, '0');
+  return `${now.getFullYear()}-${two(now.getMonth() + 1)}-${two(now.getDate())}`;
+}
+
 // What CI looks for to find a release's notes: `changelog.extract`, or else the heading up to
 // its date. A version that ends the text has to end there in the file too, or 1.2.3 would
 // find 1.2.30 and 1.2.3-rc.1.

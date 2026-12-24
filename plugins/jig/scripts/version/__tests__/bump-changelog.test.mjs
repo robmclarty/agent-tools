@@ -55,7 +55,7 @@ function with_repo(changelog, fn) {
 test('an Unreleased section with entries is reported with its line and heading', () => {
   with_repo('# Changelog\n\n## Unreleased\n\n### Fixed\n\n- **A fix.** It works now.\n\n## v1.2.3 — 2026-01-01\n\n- old\n', (root) => {
     const out = run(root, 'patch');
-    assert.equal(out.mode, 'bump');
+    assert.equal(out.mode, 'planned');
     assert.deepEqual(out.changelog, {
       path: 'CHANGELOG.md',
       exists: true,

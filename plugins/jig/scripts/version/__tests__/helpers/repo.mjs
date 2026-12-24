@@ -174,28 +174,23 @@ export function engine(cwd, ...args) {
 
 // A bump that has to succeed, as the facts of a release.
 //
-// v1's engine moves the version files and hands over its settings. workflow.md then says how
-// those become a subject, a tag and a heading, and that part is done here in its words, with
-// the day left as `{date}`. The facts are what the v1 suites pin. A later contract may give
-// them under other names: this reading follows it, and the expectations stay as they are.
+// The engine's plan states most of them. workflow.md says how the rest follow from its
+// settings, and that part is done here in its words, with the day left as `{date}`. The facts
+// are what the v1 suites pin. A later contract may give them under other names: this reading
+// follows it, and the expectations stay as they are.
 export function bumped(root, ...args) {
   const { status, out } = engine(root, ...args);
-  assert.equal(out.mode, 'bump', out.message);
+  assert.equal(out.mode, 'planned', out.message);
   assert.equal(status, 0);
-  const { marker, changelog, verify, publish, notes } = out.settings;
-  const headings = {
-    sections: `## v${out.new} — {date}`,
-    'keep-a-changelog': `## [${out.new}] - {date}`,
-    flat: `## ${out.new}`,
-  };
+  const { marker, verify, publish, notes } = out.settings;
   return {
     old: out.old,
     new: out.new,
     since: out.since,
     files: out.files.map(({ rel, old, changed, skewed }) => ({ rel, old, changed, skewed })),
     subject: marker.commit.replace('{version}', out.new),
-    tag: marker.tag ? `v${out.new}` : null,
-    heading: headings[changelog.style],
+    tag: out.tag,
+    heading: out.heading.replace(out.date, '{date}'),
     verify,
     push: { branch: publish.pushBranch, tag: publish.pushTag, confirm: publish.confirm },
     notes: notes === null ? null : read(root, notes),

@@ -194,6 +194,7 @@ export function settings_for(root, config) {
   return {
     marker: config.marker,
     changelog: config.changelog,
+    extraFiles: config.extraFiles,
     verify: config.verify,
     publish: config.publish,
     notes: existsSync(join(root, NOTES_REL)) ? NOTES_REL : null,

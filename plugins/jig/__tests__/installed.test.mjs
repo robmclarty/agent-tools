@@ -98,7 +98,7 @@ test('patch reports the release range and Unreleased entry and writes once', t =
   write('CHANGELOG.md', '# Changelog\n\n## Unreleased\n\n- Fixed search.\n');
   save('fix: repair search');
   const bump = version('patch');
-  assert.equal(bump.mode, 'bump');
+  assert.equal(bump.mode, 'planned');
   assert.equal(bump.since, since);
   assert.equal(bump.new, '1.2.4');
   assert.equal(json(join(cwd, 'package.json')).version, bump.new);

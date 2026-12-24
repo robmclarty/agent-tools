@@ -18,7 +18,7 @@ const read_skill = (name) => readFileSync(join(PLUGIN, 'skills/version', name), 
 // The names in the steps of a bump: a path like `settings.changelog.path`, or a word with an
 // underscore in it, wherever in the answer that may be.
 const STEPS = read_skill('workflow.md').split('## Steps — repair-skew')[0];
-const PATHS = /`((?:settings|changelog|files\[\])(?:\.\w+)+)`/g;
+const PATHS = /`((?:settings|changelog|format|files\[\])(?:\.\w+)+)`/g;
 const WORDS = /`([a-z]+(?:_[a-z]+)+)`/g;
 const names = (pattern) => [...new Set([...STEPS.matchAll(pattern)].map(([, name]) => name))];
 

@@ -164,5 +164,5 @@ export function run_driver(root, driver, new_version) {
     .split('\n')
     .map((l) => l.trim())
     .filter((l) => l !== '')
-    .map((rel) => ({ rel, kind: 'driver', changed: true, skewed: false }));
+    .map((rel) => ({ rel, changed: true, skewed: false }));
 }

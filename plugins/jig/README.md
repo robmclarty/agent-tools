@@ -147,8 +147,8 @@ authoritative version without bumping; leaves changes uncommitted for review):
    doesn't say so, it asks first. Then it rewrites every configured version target
    and reports the commits since the previous release.
 2. The skill summarizes those commits into a new changelog
-   section, in the style your config selects, and prints it for you to see
-   before it's written. If the changelog opens with an Unreleased section
+   section, under the heading and in the sections your config selects, and prints
+   it for you to see before it's written. If the changelog opens with an Unreleased section
    (`## Unreleased` or `## [Unreleased]`) that already holds entries, the skill
    promotes that section to the release instead, adding entries only for
    commits it doesn't cover.
@@ -166,14 +166,15 @@ has defaults.
 | `targets[]` | Where versions live. The **first** entry is authoritative (read from); the rest are force-written each bump (self-healing skew). Each is a `json` target (a `key`: a dot-path, or a list of segments like `["packages", "", "version"]` for npm's lockfile) or a `regex` target (a `match` literal with one `{semver}` placeholder). |
 | `discover[]` | Glob rules whose matches join the target set — for lockstep monorepos. A discovered file that exists but doesn't match its pattern fails loudly. |
 | `driver` | Escape hatch: a repo-local script that performs all writes for repos too bespoke to describe declaratively. The engine still owns semver math and release detection. |
-| `marker` | Release-marker convention — the commit message (`commit`), whether to tag (`tag`, which is on unless it's `false`), whether tags are authoritative for finding the previous release, and any `legacy` patterns still in history. |
-| `changelog` | `path`, `style` (`sections` \| `keep-a-changelog` \| `flat`), and an optional `linkRef` for keep-a-changelog link references. |
+| `marker` | Release-marker convention — the commit message (`commit`), whether to tag (`tag`, which is on unless it's `false`) and how the tag is named (`tagName`), whether tags are authoritative for finding the previous release, and any `legacy` patterns still in history. |
+| `changelog` | `path`, and `style` (`sections` \| `keep-a-changelog` \| `flat`), which stands for a heading, the sections and how they look. Keys of their own override each part: `heading`, `sections`, `sectionStyle`, `lead`, `preamble`, `unreleased`. An optional `linkRef` adds link references, and `review: "pause"` waits for your edit of the notes. |
+| `extraFiles` | Other files that a release may edit and commit, like a roadmap that gets a date. |
 | `skew` | What a secondary version file that disagrees means: `heal` (the default) rewrites and reports it, `refuse` stops the release. |
 | `preflight` | `branch` names the only branch to release from, `upToDate` a remote branch that must hold nothing new (`"origin/main"`), and `remoteTagCheck` says whether to ask `origin` for the tag: `"auto"` does when tags are pushed, so such a release needs a connection from the start, and `false` never does. |
 | `range` | Which commits the notes are drawn from: `exclude` lists patterns for subjects to leave out (`["^chore\\(plan\\):"]`; a breaking commit always stays), `typeMap` moves a conventional commit type to another section (`{ "perf": "Fixed" }`), and `bodies: false` hands over subjects alone. |
 | `semver` | `preOneBreaking` is the bump a breaking change needs before 1.0.0 (`minor`). `prerelease.enabled` allows release candidates: set it once the repo's CI treats their tags as such. `prerelease.ids` lists their names (`alpha`, `beta`, `rc`) and `prerelease.start` is the number of the first (`1`). |
 | `verify` | A narrow command run on the (version + changelog) diff before staging. `null` for none. |
-| `publish` | `pushTag`, `pushBranch`, and `confirm` (ask first — set when a push triggers external machinery like a CI publish). |
+| `publish` | `pushTag`, `pushBranch`, `confirm` (ask first — set when a push triggers external machinery like a CI publish), and `followUps`, lines to end the report with. |
 
 Repo-specific workflow prose that can't be expressed declaratively (a CI
 approval gate, why verify is intentionally skipped) goes in `.claude/version.md`;
@@ -225,7 +226,7 @@ and run from the target repo:
 
 ```shell
 node "$JIG_ROOT/scripts/version/release.mjs" plan init            # detection report, no writes
-node "$JIG_ROOT/scripts/version/release.mjs" plan patch           # bump; JSON reports old/new/since/files
+node "$JIG_ROOT/scripts/version/release.mjs" plan patch           # bump; JSON states the release's facts
 node "$JIG_ROOT/scripts/version/release.mjs" plan --repair-skew   # realign targets, no bump
 ```
 

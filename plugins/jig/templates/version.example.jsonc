@@ -51,7 +51,8 @@
   // the engine finds the previous release (the changelog range boundary).
   "marker": {
     "commit": "v{version}",            // default; e.g. "chore: release {version}"
-    "tag": true,                       // create + (per publish) push an annotated v-tag
+    "tag": true,                       // create + (per publish) push an annotated tag
+    "tagName": "v{version}",           // what it's called
     "tagAuthoritative": false,         // true: tags, not commit messages, mark releases
     "legacy": []                       // older message conventions still in history,
                                        // e.g. ["chore: bump version to {version}"]
@@ -82,10 +83,32 @@
   // entries is promoted to the release rather than drafted from commits.
   "changelog": {
     "path": "CHANGELOG.md",            // default
-    "style": "sections",               // "sections" | "keep-a-changelog" | "flat"
-    "linkRef": null                    // keep-a-changelog link refs, e.g.
+    // "sections" | "keep-a-changelog" | "flat": a name for the keys below it, which
+    // override it one by one. These are the values of "sections".
+    "style": "sections",
+    "heading": "## v{version} — {date}", // also {tag}; CI finds the notes by it
+    "initialHeading": null,            // the first release's own, e.g.
+                                       // "## v{version} — initial release"
+    "sections": ["Added", "Changed", "Fixed", "Internal"],
+    "sectionStyle": "headings",        // "headings" (### Added) | "labels"
+                                       // (- **Added:** …) | "none"
+    "lead": "none",                    // "optional": a line before the sections
+    "preamble": "# Changelog\n",       // how a new changelog begins
+    "unreleased": {
+      "keepEmpty": false,              // put an empty Unreleased heading back
+      "reconcile": "append"            // "commits-win": drop an entry whose work the
+                                       // commits show to be reverted
+    },
+    "linkRef": null,                   // link references at the end, e.g.
                                        // "https://www.npmjs.com/package/foo/v/{version}"
+    "extract": null,                   // what CI finds the notes by, when that isn't the
+                                       // heading up to its date: "^## {version}\\b"
+    "date": "local",                   // "local" | "utc"
+    "review": "print"                  // "pause": wait for an edit of the notes
   },
+
+  // Other files that a release may edit and commit, e.g. ["docs/roadmap.md"].
+  "extraFiles": [],
 
   // Narrow verify command run on the (version + changelog) diff before staging —
   // only what that diff can actually break (markdown lint, spelling). null = none.
@@ -94,8 +117,10 @@
   "publish": {
     "pushTag": false,                  // git push origin vX.Y.Z after tagging
     "pushBranch": false,               // git push origin HEAD
-    "confirm": false                   // ask first (set true when a push triggers CI
+    "confirm": false,                  // ask first (set true when a push triggers CI
                                        // machinery like an npm publish)
+    "followUps": []                    // lines to end the report with, e.g.
+                                       // ["Approve the paused publish of {tag}."]
   }
 }
 // Repo-specific workflow prose the config can't express (CI approval gates, why

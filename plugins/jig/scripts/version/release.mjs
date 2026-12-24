@@ -20,43 +20,45 @@
  * Whatever can stop a release is checked before the first file is written:
  * the tree, the branch and what the remote has, the version files, the tag and
  * the changelog heading, and that there is something to release. Every answer
- * but `bump` and `repair-skew` leaves the repository as it was. The exception is
- * a driver that fails halfway.
+ * but `planned` and `repair-skew` leaves the repository as it was. The exception
+ * is a driver that fails halfway.
  *
  * Always emits exactly one JSON object to stdout — the skill consumes this
  * directly. The `mode` field tells the caller what happened:
  *
- *   { mode: 'bump',        old, new, since, since_kind, files: [...], changed_count, skew_healed,
- *                          changelog, settings, excluded, omitted, truncated, commits: [...] }
- *   { mode: 'repair-skew', old, new,        files: [...], changed_count, settings }
- *   { mode: 'confirm',     reason, required, requested, old, new, commits: [...] }
- *   { mode: 'init',        root, existing, candidates, markers }
- *   { mode: 'usage',       message, candidates }
- *   { mode: 'error',       error_type, message }
+ *   planned      the version files hold the new version, and these are its facts:
+ *                old, new, tag, kind, date, heading, since, since_kind, files,
+ *                changelog, format, settings, excluded, omitted, truncated, commits
+ *   confirm      a question for the user: the version is only a `requested` bump, and
+ *                `commits` that break something need a `required` one:
+ *                reason, required, requested, commits, old, new
+ *   usage        the arguments make no sense here, and `candidates` are the ones that
+ *                would, each with the version it leads to: message, candidates
+ *   repair-skew  old, new, files, changed_count, settings
+ *   init         root, existing, candidates, markers
+ *   error        error_type, message
  *
- * `confirm` is a question for the user: the version is only a `requested` bump, and
- * `commits` that break something need a `required` one.
+ * In a plan, `tag` is null for a repository that makes none, `kind` is `release` or
+ * `prerelease`, and `heading` is the changelog's heading for this release, finished:
+ * CI finds the notes by it.
  *
- * `usage` means the arguments make no sense here. Its `candidates` are the ones that would,
- * each with the version it leads to.
- *
- * `since` on a successful bump is the SHA of the previous release, and `since_kind`
- * says whether a `tag` or a `commit` subject showed it. The newest one by version
- * counts: before a candidate a release of any kind, before a final release the last
- * final one. Null means no prior release (initial release).
+ * `since` is the commit of the previous release, and `since_kind` says whether a
+ * `tag` or a `commit` subject showed it. The newest one by version counts: before a
+ * candidate a release of any kind, before a final release the last final one. Null
+ * means no prior release (initial release).
  *
  * `commits` are the ones since then, for the changelog: newest first, each with its
  * `sha`, `type`, `scope`, `breaking`, `subject`, `body` and `section_hint`. `excluded`
  * counts the ones that `range.exclude` keeps out. `truncated` says that a body was cut
  * for length, and `omitted` counts the oldest commits when even the subjects are too
- * many. With nothing to list there is nothing to release, and the bump stops.
+ * many.
  *
- * `changelog` on a successful bump says whether the configured changelog
+ * `changelog` says whether the configured changelog
  * exists and whether its first `##` entry is an Unreleased section
  * (`## Unreleased` or keep-a-changelog's `## [Unreleased]`). When it is, the
  * skill promotes that section to the release instead of drafting a new one
  * from commit subjects, since a repo that keeps one writes its entries as it
- * goes.
+ * goes. `format` is what a drafted section is made of.
  *
  * Version targets come from config:
  *   targets[]  — static; the FIRST entry is authoritative (read from), the rest
@@ -78,7 +80,7 @@
  */
 
 import { parse_args } from './lib/args.mjs';
-import { heading_anchor, read_changelog } from './lib/changelog.mjs';
+import { heading_anchor, read_changelog, render_heading, today } from './lib/changelog.mjs';
 import { load_config, settings_for } from './lib/config.mjs';
 import { find_repo_root } from './lib/git.mjs';
 import { detect_repo } from './lib/init.mjs';
@@ -119,7 +121,7 @@ function usage(root, message) {
   return { mode: 'usage', message, candidates: candidates_for(root) };
 }
 
-function plan_bump(root, request, allow_breaking) {
+function plan_release(root, request, allow_breaking) {
   check_tree(root);
   const config = load_config(root);
   const { marker, preflight, publish, changelog, semver } = config;
@@ -143,6 +145,7 @@ function plan_bump(root, request, allow_breaking) {
   const tag = fill(marker.tagName, { version: next });
   if (marker.tag) check_tag(root, tag);
   check_heading(root, changelog.path, heading_anchor(changelog, { version: next, tag }));
+  const existing = read_changelog(root, changelog);
 
   const since = previous_release(root, marker, version);
   const { commits, excluded } = read_range(root, since?.sha ?? null, config);
@@ -161,40 +164,42 @@ function plan_bump(root, request, allow_breaking) {
   const question = breaking_question({ last: last?.version ?? null, next: version, commits, pre_one: semver.preOneBreaking });
   if (question !== null && !allow_breaking) return { mode: 'confirm', ...question, old: current, new: next };
 
-  let files;
-  if (config.driver) {
-    files = [
-      { rel: targets[0].rel, kind: targets[0].type, old: current, changed: write_target_version(targets[0], next), skewed: false },
-      ...run_driver(root, config.driver, next),
-    ];
-  } else {
-    files = targets.map((t, i) => ({
-      rel: t.rel,
-      kind: t.type,
-      old: olds[i],
-      changed: write_target_version(t, next),
-      // Non-authoritative files are force-written to `next` regardless
-      // (plumbbob-style self-healing); skew is reported, not fatal, so the
-      // skill can surface it in its final report.
-      skewed: !t.authoritative && olds[i] !== current,
-    }));
-  }
-
+  const date = today(changelog);
   return {
-    mode: 'bump',
+    mode: 'planned',
     old: current,
     new: next,
+    tag: marker.tag ? tag : null,
+    kind: is_prerelease(version) ? 'prerelease' : 'release',
+    date,
+    heading: render_heading(changelog, { version: next, tag, date }, since === null),
     since: since?.sha ?? null,
     since_kind: since?.kind ?? null,
-    files,
-    changed_count: files.filter((f) => f.changed).length,
-    skew_healed: files.filter((f) => f.skewed).map((f) => f.rel),
-    changelog: read_changelog(root, config.changelog),
+    files: write_versions(root, config, targets, olds, next),
+    changelog: existing,
+    format: { sections: changelog.sections, sectionStyle: changelog.sectionStyle, lead: changelog.lead },
     settings: settings_for(root, config),
     // Last, since the list can be long.
     excluded,
     ...fit_range(commits),
   };
+}
+
+// Bring every version file to `version`, or leave that to the repository's driver, and say
+// for each what it held, whether it changed, and whether it was out of step with the first.
+// `olds` are the versions the targets held.
+function write_versions(root, config, targets, olds, version) {
+  if (config.driver === null) {
+    return targets.map((t, i) => ({
+      rel: t.rel,
+      old: olds[i],
+      changed: write_target_version(t, version),
+      skewed: olds[i] !== olds[0],
+    }));
+  }
+  const [first] = targets;
+  const changed = version !== olds[0] && write_target_version(first, version);
+  return [{ rel: first.rel, old: olds[0], changed, skewed: false }, ...run_driver(root, config.driver, version)];
 }
 
 function repair_skew(root) {
@@ -204,28 +209,11 @@ function repair_skew(root) {
   check_driver(root, config.driver);
   const targets = resolve_targets(root, config);
   const olds = targets.map((t) => read_target_version(t));
-  const current = olds[0];
-
-  let files;
-  if (config.driver) {
-    files = [
-      { rel: targets[0].rel, kind: targets[0].type, old: current, changed: false, skewed: false },
-      ...run_driver(root, config.driver, current),
-    ];
-  } else {
-    files = targets.map((t, i) => ({
-      rel: t.rel,
-      kind: t.type,
-      old: olds[i],
-      changed: write_target_version(t, current),
-      skewed: !t.authoritative && olds[i] !== current,
-    }));
-  }
-
+  const files = write_versions(root, config, targets, olds, olds[0]);
   return {
     mode: 'repair-skew',
-    old: current,
-    new: current,
+    old: olds[0],
+    new: olds[0],
     files,
     changed_count: files.filter((f) => f.changed).length,
     settings: settings_for(root, config),
@@ -240,7 +228,7 @@ function plan(args) {
   if (error) return usage(root, error);
   if (mode === 'init') return detect_repo(root);
   if (mode === 'repair-skew') return repair_skew(root);
-  return plan_bump(root, request, allow_breaking);
+  return plan_release(root, request, allow_breaking);
 }
 
 function run([verb, ...args]) {
