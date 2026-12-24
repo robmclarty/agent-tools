@@ -5,9 +5,15 @@ import { dirname, join } from 'node:path';
 // Long histories come back whole: the default 1 MB would end a `git log` with an error.
 const MAX_OUTPUT = 256 * 1024 * 1024;
 
+// `git status` likes to write down the files' new times, and locks the index for it. Nothing here
+// needs that, and somebody else who commits at that moment would be turned away. What has to
+// write, like `git add`, takes its lock all the same.
+const ENV = { ...process.env, GIT_OPTIONAL_LOCKS: '0' };
+
 export function git(root, args, opts = {}) {
   return execFileSync('git', args, {
     cwd: root,
+    env: ENV,
     encoding: 'utf8',
     maxBuffer: MAX_OUTPUT,
     stdio: ['ignore', 'pipe', opts.quiet ? 'ignore' : 'pipe'],

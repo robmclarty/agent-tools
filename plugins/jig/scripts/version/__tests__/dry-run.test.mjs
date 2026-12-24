@@ -1,6 +1,9 @@
 // Tests for `--dry-run`: it says what the release would say, and leaves no trace.
 
 import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import { cpSync, utimesSync } from 'node:fs';
+import { join } from 'node:path';
 import { test } from 'node:test';
 import { commit, engine, fill_section, fingerprint, git, read, release, scratch_repo } from './helpers/repo.mjs';
 
@@ -56,6 +59,20 @@ for (const [name, [config, action, expected]] of Object.entries(SECTIONS)) {
     assert.equal(next, 'planned');
     assert.deepEqual(planned, facts);
     assert.ok(read(root, 'CHANGELOG.md').includes(`${planned.changelog.heading}\n\n${section}\n`));
+  });
+}
+
+// The harness asks git about the tree as well, so this looks at git's own files directly.
+for (const args of [['patch', '--dry-run'], ['doctor'], ['init'], ['--repair-skew']]) {
+  test(`${args.join(' ')} writes nothing in the git directory, not even git's notes on the files`, (t) => {
+    const root = repo_with(t);
+    const then = new Date('2026-01-01');
+    utimesSync(join(root, 'package.json'), then, then);
+    const kept = `${root}-git`;
+    cpSync(join(root, '.git'), kept, { recursive: true });
+    assert.notEqual(engine(root, ...args).out.mode, 'error');
+    const { stdout, stderr } = spawnSync('diff', ['-r', kept, join(root, '.git')], { encoding: 'utf8' });
+    assert.equal(`${stdout}${stderr}`, '');
   });
 }
 
