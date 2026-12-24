@@ -189,6 +189,12 @@ function validate_target(t, where) {
   }
 }
 
+// The repository's own words on releasing, or null.
+export function read_notes(root) {
+  const file = join(root, NOTES_REL);
+  return existsSync(file) ? readFileSync(file, 'utf8') : null;
+}
+
 // Echoed to the skill so it never re-parses the config and always sees defaults applied.
 export function settings_for(root, config) {
   return {

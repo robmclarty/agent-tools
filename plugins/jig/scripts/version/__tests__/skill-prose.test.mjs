@@ -20,7 +20,7 @@ const read_skill = (name) => readFileSync(join(PLUGIN, 'skills/version', name), 
 // the words are its modes, and `push` is what it says of the push.
 const STEPS = read_skill('workflow.md').split('## Steps — repair-skew')[0];
 const [PLANNED, FINISHED] = STEPS.split('**Call `finish`.**');
-const PATHS = /`((?:settings|changelog|format|files\[\])(?:\.\w+)+)`/g;
+const PATHS = /`((?:settings|changelog|format|voice|files\[\])(?:\.\w+)+)`/g;
 const WORDS = /`([a-z]+(?:_[a-z]+)+)`/g;
 const names = (text, pattern) => [...new Set([...text.matchAll(pattern)].map(([, name]) => name))];
 const at = (answer, path) => path.replace('[]', '.0').split('.').reduce((value, key) => value?.[key], answer);

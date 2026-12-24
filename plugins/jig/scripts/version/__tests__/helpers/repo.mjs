@@ -200,7 +200,7 @@ export function bumped(root, ...args) {
   const { status, out } = engine(root, ...args);
   assert.equal(out.mode, 'planned', out.message);
   assert.equal(status, 0);
-  const { marker, verify, publish, notes } = out.settings;
+  const { marker, verify, publish } = out.settings;
   return {
     old: out.old,
     new: out.new,
@@ -211,7 +211,7 @@ export function bumped(root, ...args) {
     heading: out.changelog.heading.replace(out.date, '{date}'),
     verify,
     push: { branch: publish.pushBranch, tag: publish.pushTag, confirm: publish.confirm },
-    notes: notes === null ? null : read(root, notes),
+    notes: out.notes,
   };
 }
 

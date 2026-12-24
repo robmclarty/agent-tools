@@ -34,8 +34,8 @@
  *
  *   planned      the version files hold the new version and the changelog its section,
  *                and these are its facts: old, new, tag, kind, date, since,
- *                since_kind, files, changelog, format, next, settings,
- *                excluded, omitted, truncated, commits
+ *                since_kind, files, changelog, format, voice, notes, next,
+ *                settings, excluded, omitted, truncated, commits
  *   confirm      a question for the user: the version is only a `requested` bump, and
  *                `commits` that break something need a `required` one:
  *                reason, required, requested, commits, old, new
@@ -87,6 +87,10 @@
  * `next` says what comes after the commit: whether the config wants a `push`, and whether
  * to `confirm` it with the user first.
  *
+ * `voice` holds prose that a person wrote, for the model to sound like: the `files` found
+ * at `source`, and in `unread` the paths of those that were too much to carry. `notes` is
+ * the text of `.claude/version.md`, or null.
+ *
  * Version targets come from config:
  *   targets[]  — static; the FIRST entry is authoritative (read from), the rest
  *                are force-written (self-healing skew, reported per-file)
@@ -110,7 +114,7 @@ import { parse_args } from './lib/args.mjs';
 import {
   add_reference, heading_anchor, list_commits, place_section, read_changelog, render_heading, today, write_changelog,
 } from './lib/changelog.mjs';
-import { load_config, settings_for } from './lib/config.mjs';
+import { load_config, read_notes, settings_for } from './lib/config.mjs';
 import { abort, finish } from './lib/finish.mjs';
 import { current_branch, find_repo_root, git } from './lib/git.mjs';
 import { detect_repo } from './lib/init.mjs';
@@ -126,6 +130,7 @@ import { is_prerelease, next_version, parse_version } from './lib/semver.mjs';
 import { record_changes, start_release } from './lib/state.mjs';
 import { read_target_version, resolve_targets, run_driver, write_target_version } from './lib/targets.mjs';
 import { fill } from './lib/text.mjs';
+import { NO_VOICE, read_voice } from './lib/voice.mjs';
 
 // The arguments that would work now, each with the version it leads to, so that nobody has to
 // work it out to offer them. Without a config that loads there are none, and the message the
@@ -207,6 +212,7 @@ function plan_release(root, request, allow_breaking) {
   const body = changelog.draft === 'conventional' ? list_commits(commits, changelog) : null;
   const { text, ...section } = place_section(existing, { heading, kind, body }, changelog);
   const link = changelog.linkRef === null ? null : fill(changelog.linkRef, values);
+  const voice = section.marker === null ? NO_VOICE : read_voice(root, changelog.voice);
 
   // Asked again, since a remote can take its time to answer.
   check_tree(root);
@@ -240,6 +246,8 @@ function plan_release(root, request, allow_breaking) {
     files,
     changelog: { path: changelog.path, existed: existing !== null, heading, ...section },
     format: { sections: changelog.sections, sectionStyle: changelog.sectionStyle, lead: changelog.lead },
+    voice,
+    notes: read_notes(root),
     next: { push: ahead.branch || ahead.tag, confirm: ahead.confirm },
     settings: settings_for(root, config),
     // Last, since the list can be long.

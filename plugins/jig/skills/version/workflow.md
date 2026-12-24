@@ -26,11 +26,13 @@ On `planned` the JSON states every fact of the release, so work none of them out
   release's `heading` and the `line` it's on, and the `marker` that stands where text is
   still missing, or null.
 - `format`, what a section is made of: `sections`, `sectionStyle` and `lead`.
+- `voice`, prose from this repo to sound like: its `files`, each with its `text`, and the
+  paths of any more in `unread`.
+- `notes`, the repo's own words on releasing, from its `.claude/version.md`, or null.
 - `next`, what comes after the commit: whether the config wants a `push`, and whether to
   `confirm` it with the user first.
 - `settings`, the rest of the repo's config with defaults applied: the marker, the
-  changelog's rules, the verify command, what to publish, and `notes` (path to a repo-local
-  `.claude/version.md`, or null).
+  changelog's rules, the verify command and what to publish.
 
 ## Steps — planned
 
@@ -63,10 +65,9 @@ On `planned` the JSON states every fact of the release, so work none of them out
    version is less, call `abort`, show the commit and ask, as under "Steps — confirm". Don't
    ask for the first release, or once the user has passed `--allow-breaking`.
 
-4. **Read the repo notes if present.** If `settings.notes` is non-null, read that file —
-   it holds repo-specific workflow guidance (CI publish gates, why verify is skipped,
-   etc.) that the config can't express. Fold it into the remaining steps, especially
-   verify and publish.
+4. **Heed the repo's notes.** When `notes` is non-null it holds repo-specific workflow
+   guidance (CI publish gates, why verify is skipped, etc.) that the config can't express.
+   Fold it into the remaining steps, especially verify and publish.
 
 5. **Write what the changelog section still needs.** The engine has put the section where it
    belongs, under a heading that CI finds the notes by. Edit only below that heading, and
@@ -96,6 +97,11 @@ On `planned` the JSON states every fact of the release, so work none of them out
    When `format.lead` is `optional`, a release with one clear theme can open with a line
    that says it, ahead of the sections.
 
+   **When `voice.files` has any, write in that register,** and not in that of the entries
+   around yours, which earlier releases had a model write. A person wrote those files: read
+   the ones in `voice.unread` too, and never edit one. Write it once, and don't go back over
+   your own draft to improve its tone.
+
    Rules for the prose, regardless of style: group by impact, not by commit — collapse
    commits that together land one feature into one bullet; omit any section with no
    entries; one line per bullet; write for a reader who didn't follow the work
@@ -107,8 +113,8 @@ On `planned` the JSON states every fact of the release, so work none of them out
    **`<!-- version:review -->`: hold the entries above it against `commits`.** The repo
    writes its entries as it goes, so they are the release notes. Don't rewrite, reorder, or
    reword them. Add an entry only for a commit whose change no entry covers, in the
-   subsection that fits (often `Internal` for tooling or docs), matching the existing
-   entries' voice. If every commit is covered, add nothing. When
+   subsection that fits (often `Internal` for tooling or docs), in the form that the
+   entries there have. If every commit is covered, add nothing. When
    `settings.changelog.unreleased.reconcile` is `commits-win`, also drop an entry whose work
    the commits show to be reverted or replaced, and name each one you dropped when you print
    the section. Then delete the marker.

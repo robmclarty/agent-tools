@@ -106,7 +106,10 @@
     "date": "local",                   // "local" | "utc"
     "draft": "model",                  // "conventional": no prose, a bullet for each
                                        // commit, from its subject
-    "review": "print"                  // "pause": wait for an edit of the notes
+    "review": "print",                 // "pause": wait for an edit of the notes
+    "voice": null                      // a file or folder of prose somebody wrote by hand,
+                                       // for the notes to sound like, e.g. "docs/voice".
+                                       // null: what checkride's prose check names, if any
   },
 
   // Other files that a release may edit and commit, e.g. ["docs/roadmap.md"].
