@@ -1,7 +1,7 @@
 ---
 name: version
 description: Bump the project version via the config-driven bump engine, summarize every commit since the last release into a CHANGELOG section, and commit/tag/push per the repo's .claude/version.json. Also supports `init` to generate that config (migrating any existing bespoke version skill) and `--repair-skew` to realign version files without bumping. Use when cutting a release.
-argument-hint: "[major|minor|patch [--pre rc] | pre | release | 1.4.0 [--allow-breaking] [--dry-run] | --tag-only | --repair-skew | init]"
+argument-hint: "[major|minor|patch [--pre rc] | pre | release | 1.4.0 [--allow-breaking] [--dry-run] | --tag-only | --repair-skew | init | doctor]"
 disable-model-invocation: true
 allowed-tools: Read, Edit, Write, Glob, Bash(node ${CLAUDE_PLUGIN_ROOT}/scripts/version/release.mjs*), Bash(git log*), Bash(git show*), Bash(git diff*), Bash(git describe*), Bash(git status*), Bash(git add *), Bash(git commit *), Bash(git tag *), Bash(git push origin *), Bash(git ls-remote*), Bash(git restore *), Bash(node -e *), Bash(date *), Bash(cat *)
 ---
@@ -37,6 +37,7 @@ the engine echoes back as `settings` — never hardcode any of it.
   working tree for review. One-shot recovery when version drift is discovered.
 - `init` — no writes by the engine; it emits a detection report and this skill drafts
   `.claude/version.json` from it.
+- `doctor` — no writes; it holds the config against the repo and says what doesn't fit.
 
 No default; fail fast on anything else.
 

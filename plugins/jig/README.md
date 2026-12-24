@@ -153,6 +153,14 @@ Tag a release that was committed by hand and never tagged, without bumping anyth
 The tag goes on the newest commit that marks the current version. Without one it goes on the
 last commit, if the changelog has a section for that version, and otherwise nothing happens.
 
+Check that a config fits its repo, after you wrote or changed either:
+
+```shell
+/jig:version doctor
+```
+
+It reads only, and asks no remote. [What it finds](#what-doctor-finds) is listed below.
+
 ### What a release does
 
 1. The engine checks everything that can stop a release before it writes a file:
@@ -239,6 +247,28 @@ Non-JavaScript project (version in a source constant):
 }
 ```
 
+#### What `doctor` finds
+
+An error would stop a release or send it out wrong. A warning lets one through, and something
+about it is likely not what you meant.
+
+| Finding | | What it means |
+|---|---|---|
+| `target-unreadable` | error | A version file isn't there, or has no version where the config says. |
+| `targets-disagree` | warning | A version file lags behind the first. An error when `skew` is `refuse`. |
+| `lockfile-out-of-step` | warning | `package-lock.json` or `uv.lock` repeats the version, and no target covers it. The message holds the target to add. |
+| `file-ignored` | error | Git ignores a version file or the changelog, so a release can't commit it. |
+| `driver-missing`, `voice-missing` | error | The config names a path with nothing at it. |
+| `heading-mismatch` | warning | The newest release in the changelog is headed another way than the next one would be. |
+| `anchor-mismatch` | error | The workflow that makes the GitHub Release looks for a heading that the config doesn't write, so the notes would be generated ones. |
+| `previous-release-not-found` | warning | The changelog or a tag tells of a release that `marker` doesn't find, so the next one would take in commits that are out already. |
+| `prerelease-publish`, `prerelease-release` | error | Release candidates are enabled, and a workflow would take one for a release. |
+| `prerelease-version` | warning | Release candidates are enabled, and a version file has no room for one: an `Info.plist`, or `uv.lock`, which spells it differently. |
+| `unknown-key` | warning | A key that nothing reads, most likely misspelled. |
+
+The workflow is any under `.github/workflows` whose `awk` finds the notes in the changelog,
+like `$0 ~ "^## " tag "([ ]|$)"`. One that finds them in another way isn't checked.
+
 ### The engine, standalone
 
 `scripts/version/release.mjs` is usable on its own — it always prints one JSON
@@ -248,6 +278,7 @@ and run from the target repo:
 
 ```shell
 node "$JIG_ROOT/scripts/version/release.mjs" plan init            # detection report, no writes
+node "$JIG_ROOT/scripts/version/release.mjs" plan doctor          # what in the config doesn't fit, no writes
 node "$JIG_ROOT/scripts/version/release.mjs" plan patch --dry-run # the release's facts, no writes
 node "$JIG_ROOT/scripts/version/release.mjs" plan patch           # bump; JSON states the release's facts
 node "$JIG_ROOT/scripts/version/release.mjs" finish               # commit and tag it, once its section is written

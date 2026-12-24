@@ -151,18 +151,34 @@ export function expand_config(raw) {
   return config;
 }
 
-export function load_config(root) {
+// The config as it's written.
+export function read_config(root) {
   const file = join(root, CONFIG_REL);
   if (!existsSync(file)) {
     refuse('config', `no ${CONFIG_REL} found — run \`/version init\` to generate one.`);
   }
-  let raw;
   try {
-    raw = JSON.parse(readFileSync(file, 'utf8'));
+    return JSON.parse(readFileSync(file, 'utf8'));
   } catch (err) {
-    refuse('config', `${CONFIG_REL} is not valid JSON: ${err.message}`);
+    return refuse('config', `${CONFIG_REL} is not valid JSON: ${err.message}`);
   }
-  return expand_config(raw);
+}
+
+export function load_config(root) {
+  return expand_config(read_config(root));
+}
+
+// The keys of a config that nothing reads, most likely for a slip of the pen. `$schema` is
+// for editors.
+export function unknown_keys(raw) {
+  const known = ['$schema', 'targets', 'discover', ...Object.keys(KEYS)];
+  const walk = (section, above) => Object.entries(section).flatMap(([name, value]) => {
+    const key = `${above}${name}`;
+    if (known.includes(key)) return [];
+    if (!known.some((each) => each.startsWith(`${key}.`))) return [key];
+    return is_object(value) ? walk(value, `${key}.`) : [];
+  });
+  return walk(raw, '');
 }
 
 // A key is a dot-path, or a list of segments for a name a dot-path can't say: npm's lockfile

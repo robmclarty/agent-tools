@@ -73,7 +73,8 @@ export function resolve_targets(root, config) {
 
 // ---------------------------------------------------------------- json
 
-function segments_of(key) {
+// The names on the way to a value, for either way of writing a key.
+export function segments_of(key) {
   return Array.isArray(key) ? key : key.split('.');
 }
 

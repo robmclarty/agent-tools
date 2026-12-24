@@ -12,6 +12,7 @@ engine. Branch on the plan's mode:
 - `mode: "confirm"` — nothing written: the engine has a question for the user.
 - `mode: "repair-skew"` — non-authoritative files realigned to the current version.
 - `mode: "init"` — nothing written; the JSON is a repo detection report.
+- `mode: "doctor"` — nothing written: `findings` say where the config doesn't fit the repo.
 - `mode: "usage"` — nothing written. Relay `message`, offer the arguments in `candidates`
   with the version each leads to (`patch` → `1.2.4`), and stop.
 - `mode: "error"` — stop and follow the error instructions below.
@@ -40,8 +41,8 @@ On `planned` the JSON states every fact of the release, so work none of them out
 
 1. **Parse the engine JSON from preflight.** Branch on `mode`: `error` → "Steps —
    error"; `dry-run` → "Steps — dry-run"; `tagged` → "Steps — tagged"; `confirm` → "Steps —
-   confirm"; `repair-skew` → "Steps — repair-skew"; `init` → "Steps — init"; `usage` → stop,
-   as above; `planned` → continue.
+   confirm"; `repair-skew` → "Steps — repair-skew"; `init` → "Steps — init"; `doctor`
+   → "Steps — doctor"; `usage` → stop, as above; `planned` → continue.
 
 2. **Note any skew.** A file in `files[]` that is `skewed` was out of step and has been
    aligned as part of this release. Put that in the final report (it's a heads-up, not an
@@ -257,6 +258,21 @@ draft `.claude/version.json`, get it approved, write it.
 5. **Wrap up.** If a bespoke skill was migrated, recommend deleting its directory
    and offer to do it. Suggest the first patch release or, if needed, a separate
    `--repair-skew` invocation (it can rewrite files).
+
+## Steps — doctor
+
+The engine held `.claude/version.json` against the repo and changed nothing. When there are no
+`findings` the config fits: say so and stop.
+
+Otherwise show each with its `id` and `message`, errors first. An `error` would stop a release
+or send it out wrong. A `warning` lets one through, and something about it is likely not
+meant. Then propose what settles them, as one change to the config where that will do, and
+write it only once the user agrees.
+
+A workflow under `.github/` is the user's to change. For a tag with a `-` in it, `npm publish`
+wants `--tag next` and `gh release create` wants `--prerelease --latest=false`.
+
+After a change suggest `doctor` again, as an invocation of its own.
 
 ## Steps — error
 

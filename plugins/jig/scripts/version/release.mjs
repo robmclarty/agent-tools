@@ -27,6 +27,7 @@
  *                               version without bumping; changes stay uncommitted
  *   init                      → no writes; sniff the repo and emit a detection
  *                               report the skill uses to draft the config
+ *   doctor                    → no writes; hold the config against the repo
  *
  * Whatever can stop a release is checked before the first file is written:
  * the tree, the branch and what the remote has, the version files, the tag and
@@ -51,6 +52,8 @@
  *                would, each with the version it leads to: message, candidates
  *   repair-skew  old, new, files, changed_count, settings
  *   init         root, existing, candidates, markers
+ *   doctor       findings, each with its `id`, its `severity` (`error` or `warning`) and a
+ *                `message`. None means that the config fits the repository
  *   error        error_type, message
  *
  * and to the other calls:
@@ -124,6 +127,7 @@ import {
   write_changelog,
 } from './lib/changelog.mjs';
 import { load_config, read_notes, settings_for } from './lib/config.mjs';
+import { diagnose } from './lib/doctor.mjs';
 import { abort, finish, tag_only } from './lib/finish.mjs';
 import { current_branch, find_repo_root, git } from './lib/git.mjs';
 import { detect_repo } from './lib/init.mjs';
@@ -306,6 +310,7 @@ function plan(root, args) {
   const { error, mode, request, ...flags } = parse_args(args);
   if (error) return usage(root, error);
   if (mode === 'init') return detect_repo(root);
+  if (mode === 'doctor') return { mode: 'doctor', findings: diagnose(root) };
   if (mode === 'repair-skew') return repair_skew(root);
   if (mode === 'tag-only') return tag_only(root);
   return plan_release(root, request, flags);

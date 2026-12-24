@@ -8,11 +8,12 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { classify } from './range.mjs';
-import { parse_version } from './semver.mjs';
+import { SEMVER_PATTERN, parse_version } from './semver.mjs';
 import { escape_regex, fill } from './text.mjs';
 
 export const UNRELEASED_RE = /^##\s+\[?unreleased\]?\s*$/i;
 const REFERENCE_RE = /^\[v?([^\]]+)\]:\s/;
+const VERSION_RE = new RegExp(SEMVER_PATTERN);
 
 // `draft` stands where the body goes. `review` comes after entries that were written as the
 // work went, which somebody has to hold against the commits.
@@ -24,6 +25,22 @@ export const MARKERS = { draft: '<!-- version:draft -->', review: '<!-- version:
 // and `date`. The first release can have one of its own.
 export function render_heading({ heading, initialHeading }, values, is_first) {
   return fill(is_first && initialHeading !== null ? initialHeading : heading, values);
+}
+
+// Every entry's heading, the newest first.
+export function headings_in(text) {
+  return (text ?? '').split('\n').filter(is_entry);
+}
+
+// The version that a heading names, or null.
+export function version_in_heading(heading) {
+  return parse_version(VERSION_RE.exec(heading)?.[0] ?? '');
+}
+
+// The template that a heading was written from: `## [1.2.3] - 2026-01-02` comes from
+// `## [{version}] - {date}`.
+export function heading_template(heading) {
+  return heading.trimEnd().replace(VERSION_RE, '{version}').replace(/\d{4}-\d{2}-\d{2}/, '{date}');
 }
 
 // Today, by the calendar the config names.

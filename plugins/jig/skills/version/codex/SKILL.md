@@ -11,7 +11,7 @@ Accept only these arguments after `$jig:version` from the user's request:
 - `release`, alone
 - an exact version like `1.4.0`, alone: letters, digits, dots, hyphens and a plus only
 - `--allow-breaking`, `--dry-run` or both after any of these, only when the user typed them
-- `init`, `--tag-only` or `--repair-skew`, alone
+- `init`, `doctor`, `--tag-only` or `--repair-skew`, alone
 
 Otherwise show them and stop before running anything.
 
