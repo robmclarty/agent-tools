@@ -173,3 +173,10 @@ test('a bad value stops a bump before anything is written', (t) => {
   assert.equal(type, 'config');
   assert.match(message, /`skew`.*"ignore"/);
 });
+
+// `/version` is the repository's own skill, where it has one, and that one knows no `init`.
+test('without a config the engine names the command that writes one, as either client has it', (t) => {
+  const { type, message } = refused(scratch_repo(t, { files: { 'package.json': { version: '1.2.3' } } }), 'patch');
+  assert.equal(type, 'config');
+  assert.match(message, /`\/jig:version init`, or `\$jig:version init` in Codex/);
+});

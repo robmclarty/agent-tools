@@ -155,7 +155,7 @@ export function expand_config(raw) {
 export function read_config(root) {
   const file = join(root, CONFIG_REL);
   if (!existsSync(file)) {
-    refuse('config', `no ${CONFIG_REL} found — run \`/version init\` to generate one.`);
+    refuse('config', `no ${CONFIG_REL} found — run \`/jig:version init\`, or \`$jig:version init\` in Codex, to generate one.`);
   }
   try {
     return JSON.parse(readFileSync(file, 'utf8'));
