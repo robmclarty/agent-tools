@@ -53,6 +53,11 @@ export function changed_paths(root) {
   return status.split('\0').filter((entry) => entry !== '').map((entry) => entry.slice(3));
 }
 
+// The paths that a commit made now would take in.
+export function staged_paths(root) {
+  return git(root, ['diff', '--cached', '--name-only', '--no-renames', '-z']).split('\0').filter((path) => path !== '');
+}
+
 // Put these paths back to the last commit, staged or not. A file it doesn't have goes.
 export function restore_paths(root, paths) {
   if (paths.length === 0) return;

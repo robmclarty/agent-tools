@@ -6,9 +6,11 @@
 // holds and not by how far it got, so a run that was cut off is finished by the next one.
 
 import { spawnSync } from 'node:child_process';
+import { existsSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { extract_section, heading_anchor, read_changelog, section_problems, today } from './changelog.mjs';
 import { load_config } from './config.mjs';
-import { ask_git, attempt_git, current_branch, git, tail } from './git.mjs';
+import { ask_git, attempt_git, current_branch, git, staged_paths, tail } from './git.mjs';
 import { release_commit } from './markers.mjs';
 import { check_branch, check_prerelease, check_remote, check_tag, check_tree, check_versions } from './preflight.mjs';
 import { push_ahead } from './push.mjs';
@@ -17,12 +19,43 @@ import { is_prerelease, parse_version } from './semver.mjs';
 import { read_state, sort_changes, undo_release, write_state } from './state.mjs';
 import { fill } from './text.mjs';
 
+const list = (lines) => lines.map((line) => `  ${line}`).join('\n');
+
 // Whether the release commit is there already.
 function is_committed(root, { head, subject }) {
-  const [now, parent, says] = git(root, ['log', '-1', '--no-show-signature', '--format=%H%n%P%n%s']).split('\n');
-  if (now === head) return false;
-  if (parent === head && says === subject) return true;
-  return refuse('head_moved', `the release was planned on ${head.slice(0, 9)}, and HEAD is ${now.slice(0, 9)} "${says}" now. \`abort\` puts the release's files back, and then it can be planned again.`);
+  const [parent, says] = git(root, ['log', '-1', '--no-show-signature', '--format=%P%n%s']).split('\n');
+  return parent === head && says === subject;
+}
+
+// A plan is for one commit, on one branch.
+function check_place(root, { head, branch }) {
+  const [now, says] = git(root, ['log', '-1', '--no-show-signature', '--format=%H%n%s']).split('\n');
+  if (now !== head) {
+    refuse('head_moved', `the release was planned on ${head.slice(0, 9)}, and HEAD is ${now.slice(0, 9)} "${says}" now. Call \`abort\`, and then it can be planned again.`);
+  }
+  const here = current_branch(root);
+  if (here !== branch) {
+    const name = (each) => (each === null ? 'a detached HEAD' : `\`${each}\``);
+    refuse('head_moved', `the release was planned on ${name(branch)}, and this is ${name(here)} now. Switch back and call \`finish\` again, or call \`abort\`.`);
+  }
+}
+
+// What each of these files holds, byte for byte, or null for one that isn't there.
+function contents_of(root, paths) {
+  return paths.map((path) => (existsSync(join(root, path)) ? readFileSync(join(root, path), 'latin1') : null));
+}
+
+// The check can take minutes, and others may be at work here meanwhile. What they stage, or
+// change in the release's own files, would go out with it, and nobody has looked at that. What
+// the check itself leaves behind isn't staged, and stays out.
+function check_unmoved(root, own, before) {
+  const now = contents_of(root, own);
+  const moved = [
+    ...own.filter((_, i) => now[i] !== before[i]).map((path) => `${path} has changed`),
+    ...staged_paths(root).filter((path) => !own.includes(path)).map((path) => `${path} is staged`),
+  ];
+  if (moved.length === 0) return;
+  refuse('dirty_tree', `this happened while the check ran, and would have gone out with the release:\n${list(moved)}\nNothing is committed. Look at it, and call \`finish\` again once only the release is left.`);
 }
 
 function run_check(root, command) {
@@ -34,8 +67,8 @@ function run_check(root, command) {
 
 // Commit the release's files and nothing else. Returns why not, or null when it's done.
 function commit_release(root, state, { changelog, verify }, anchor) {
+  check_place(root, state);
   const { own, strays } = sort_changes(root, state);
-  const list = (paths) => paths.map((path) => `  ${path}`).join('\n');
   if (strays.length > 0) {
     refuse('dirty_tree', `a release commit must contain only the release, and these changes aren't part of it:\n${list(strays)}`);
   }
@@ -46,13 +79,19 @@ function commit_release(root, state, { changelog, verify }, anchor) {
   const problems = section_problems(read_changelog(root, changelog.path), anchor);
   if (problems.length > 0) return { mode: 'invalid_changelog', problems };
 
-  const failure = verify === null ? null : run_check(root, verify);
-  if (failure !== null) {
-    undo_release(root, state);
-    return { mode: 'verify_failed', command: verify, ...failure };
+  if (verify !== null) {
+    const before = contents_of(root, own);
+    const failure = run_check(root, verify);
+    if (failure === null && is_committed(root, state)) return null; // another call was faster
+    check_place(root, state);
+    if (failure !== null) {
+      undo_release(root, state);
+      return { mode: 'verify_failed', command: verify, ...failure };
+    }
+    check_unmoved(root, own, before);
   }
 
-  git(root, ['--literal-pathspecs', 'add', '--', ...sort_changes(root, state).own]);
+  git(root, ['--literal-pathspecs', 'add', '--', ...own]);
   const output = attempt_git(root, ['commit', '-q', '-m', state.subject]);
   return output === null ? null : { mode: 'commit_failed', output };
 }

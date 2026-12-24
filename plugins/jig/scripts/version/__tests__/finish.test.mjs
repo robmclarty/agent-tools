@@ -182,6 +182,17 @@ test('head_moved: a commit since the plan stops finish, and abort still works', 
   assert.equal(git(root, 'status', '--porcelain'), '');
 });
 
+test('head_moved: a release is finished on the branch it was planned on', (t) => {
+  const root = repo_with(t);
+  ready(root, 'patch');
+  git(root, 'switch', '-q', '-c', 'other');
+  const { error_type, message } = unchanged(root, 'finish');
+  assert.equal(error_type, 'head_moved');
+  assert.match(message, /`main`.*`other`/);
+  git(root, 'switch', '-q', 'main');
+  assert.equal(call(root, 'finish').mode, 'finished');
+});
+
 test('tag_exists: a tag made since the plan is not moved, and finish ends well once it is gone', (t) => {
   const root = repo_with(t);
   ready(root, 'patch');
@@ -253,6 +264,54 @@ test('a check that says a lot ends in what it said last', (t) => {
   assert.equal(mode, 'verify_failed');
   assert.match(tail, /line 19999 of a very long story$/);
   assert.ok(tail.length <= 4000);
+});
+
+// A check can take minutes in a repository that others work in too. These checks do what somebody
+// else might do in that time.
+const MEANWHILE = {
+  'another file is staged': ['echo work > other.txt && git add other.txt', 'dirty_tree', /other\.txt is staged/],
+  "one of the release's own files is changed": ['echo >> package.json', 'dirty_tree', /package\.json has changed/],
+  'somebody commits': ['git commit -q --allow-empty -m "fix: order rows"', 'head_moved', /fix: order rows/],
+  'somebody commits, and the check is red': ['git commit -q --allow-empty -m "fix: order rows"; false', 'head_moved', /fix: order rows/],
+  'another branch is checked out': ['git switch -q -c other', 'head_moved', /`main`.*`other`/],
+};
+
+for (const [name, [verify, type, reason]] of Object.entries(MEANWHILE)) {
+  test(`${type}: nothing is released when ${name} while the check runs`, (t) => {
+    const root = repo_with(t, { verify });
+    ready(root, 'patch');
+    const { error_type, message } = call(root, 'finish');
+    assert.equal(error_type, type, message);
+    assert.match(message, reason);
+    assert.doesNotMatch(git(root, 'log', '--format=%s'), /v1\.2\.4/);
+    assert.equal(git(root, 'tag', '-l'), '');
+    assert.match(read(root, 'package.json'), /1\.2\.4/, 'the release still waits');
+  });
+}
+
+test('a release that is committed while the check runs is finished, and not committed again', (t) => {
+  const root = repo_with(t, { verify: 'git add -A && git commit -q -m v1.2.4' });
+  const before = sha(root);
+  ready(root, 'patch');
+  assert.equal(call(root, 'finish').sha, sha(root));
+  assert.equal(sha(root, 'HEAD~1'), before);
+  assert.equal(sha(root, 'v1.2.4'), sha(root));
+});
+
+test('a check that writes into the changelog is heard once, and the next finish goes through', (t) => {
+  const root = repo_with(t, { verify: 'grep -q "^Checked" CHANGELOG.md || echo "Checked." >> CHANGELOG.md' });
+  ready(root, 'patch');
+  assert.match(call(root, 'finish').message, /CHANGELOG\.md has changed/);
+  assert.equal(call(root, 'finish').mode, 'finished');
+  assert.match(git(root, 'show', 'HEAD:CHANGELOG.md'), /^Checked\.$/m);
+});
+
+test('a file that the check leaves behind stays out of the release', (t) => {
+  const root = repo_with(t, { verify: 'echo fine > report.txt' });
+  ready(root, 'patch');
+  assert.equal(call(root, 'finish').mode, 'finished');
+  assert.deepEqual(committed_files(root), ['CHANGELOG.md', 'package.json']);
+  assert.equal(git(root, 'status', '--porcelain'), '?? report.txt');
 });
 
 // ---------------------------------------------------------------- the commit

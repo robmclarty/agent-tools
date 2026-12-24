@@ -182,8 +182,9 @@ last commit, if the changelog has a section for that version, and otherwise noth
    after them covers everything since the last final one.
 3. The engine checks the section, runs your narrow verify command (if any), and
    commits and tags exactly the release's files, with your marker convention. If the
-   check fails, every file goes back to what it was. Nothing is retried, amended or
-   forced past a hook.
+   check fails, every file goes back to what it was. If somebody commits or stages
+   something while it runs, nothing is committed and you hear what it was. Nothing is
+   retried, amended or forced past a hook.
 4. The engine pushes the branch, then the tag, whichever your config asks for, after
    the skill has asked you if it says to. It sends what the release made and nothing
    that came later, and without an `origin` it leaves it at that.
