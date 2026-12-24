@@ -1,10 +1,10 @@
 #!/usr/bin/env node
 /**
- * Config-driven version bumper — deterministic backend for the `/version` skill.
+ * Config-driven release engine — deterministic backend for the `/version` skill.
  *
  * Generalizes the gen-3 bump scripts (ridgeline, fascicle, weft) into one engine
- * driven by a per-repo `.claude/version.json`. Accepts raw arguments matching the
- * skill's `$ARGUMENTS`:
+ * driven by a per-repo `.claude/version.json`. Run as `release.mjs plan` followed by
+ * raw arguments matching the skill's `$ARGUMENTS`:
  *
  *   patch | minor | major     → standard bump
  *   --repair-skew             → force-align every target to the authoritative
@@ -78,8 +78,7 @@ function emit_error(error_type, message) {
 
 // ---------------------------------------------------------------- args
 
-function parse_args(argv) {
-  const args = argv.slice(2);
+function parse_args(args) {
   if (args.length === 0) {
     return { error: 'no arguments — pass `patch`, `minor`, `major`, `--repair-skew`, or `init`.' };
   }
@@ -626,7 +625,11 @@ function mode_init(root) {
 // ---------------------------------------------------------------- main
 
 function main() {
-  const parsed = parse_args(process.argv);
+  const [verb, ...args] = process.argv.slice(2);
+  if (verb !== 'plan') {
+    emit_error('usage', `unknown command: ${verb ?? '(none)'} (expected \`plan\`, then the release arguments)`);
+  }
+  const parsed = parse_args(args);
   if (parsed.error) emit_error('usage', parsed.error);
 
   const root = find_repo_root();
@@ -643,7 +646,7 @@ try {
   try {
     emit({ mode: 'error', error_type: 'runtime', message: err.stack ?? err.message });
   } catch {
-    process.stderr.write(`bump.mjs: ${err.stack ?? err.message}\n`);
+    process.stderr.write(`release.mjs: ${err.stack ?? err.message}\n`);
   }
   process.exit(2);
 }

@@ -3,7 +3,7 @@ name: version
 description: Bump the project version via the config-driven bump engine, summarize every commit since the last release into a CHANGELOG section, and commit/tag/push per the repo's .claude/version.json. Also supports `init` to generate that config (migrating any existing bespoke version skill) and `--repair-skew` to realign version files without bumping. Use when cutting a release.
 argument-hint: "[major|minor|patch | --repair-skew | init]"
 disable-model-invocation: true
-allowed-tools: Read, Edit, Write, Glob, Bash(node ${CLAUDE_PLUGIN_ROOT}/scripts/version/bump.mjs*), Bash(git log*), Bash(git diff*), Bash(git describe*), Bash(git status*), Bash(git add *), Bash(git commit *), Bash(git tag *), Bash(git push origin *), Bash(git ls-remote*), Bash(git restore *), Bash(node -e *), Bash(date *), Bash(cat *)
+allowed-tools: Read, Edit, Write, Glob, Bash(node ${CLAUDE_PLUGIN_ROOT}/scripts/version/release.mjs*), Bash(git log*), Bash(git diff*), Bash(git describe*), Bash(git status*), Bash(git add *), Bash(git commit *), Bash(git tag *), Bash(git push origin *), Bash(git ls-remote*), Bash(git restore *), Bash(node -e *), Bash(date *), Bash(cat *)
 ---
 
 # version
@@ -11,7 +11,7 @@ allowed-tools: Read, Edit, Write, Glob, Bash(node ${CLAUDE_PLUGIN_ROOT}/scripts/
 Bump the project version, prepend a changelog section summarizing every commit since
 the last release, and commit — in any repo, driven by that repo's `.claude/version.json`.
 The deterministic work — dirty-tree check, target resolution, semver math, every version
-rewrite, previous-release detection — happens in the plugin's `bump.mjs` engine *before
+rewrite, previous-release detection — happens in the plugin's `release.mjs` engine *before
 this skill begins reasoning*. The skill itself only summarizes commits, drafts prose,
 and runs git. All repo-to-repo variance (which files hold versions, release-marker
 convention, changelog format, verify command, push behavior) lives in the config, which
@@ -32,7 +32,7 @@ No default; fail fast on anything else.
 
 ## Preflight context
 
-- Engine result: !`node ${CLAUDE_PLUGIN_ROOT}/scripts/version/bump.mjs $ARGUMENTS`
+- Engine result: !`node ${CLAUDE_PLUGIN_ROOT}/scripts/version/release.mjs plan $ARGUMENTS`
 
 Read and follow `${CLAUDE_PLUGIN_ROOT}/skills/version/workflow.md` with that JSON.
 Never rerun preflight. Use plain git verbs from the repo root (no `git -C`),

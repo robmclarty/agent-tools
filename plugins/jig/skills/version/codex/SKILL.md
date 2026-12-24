@@ -9,7 +9,7 @@ usage and stop before running anything.
 
 Resolve `../../..` from the directory of this installed SKILL.md to get the absolute
 plugin root. Read [the version workflow](../workflow.md) there first.
-Resolve [the engine](../../../scripts/version/bump.mjs) and, for init, the
+Resolve [the engine](../../../scripts/version/release.mjs) and, for init, the
 [config reference](../../../templates/version.example.jsonc) from that same plugin.
 Find the target repository root with `git rev-parse --show-toplevel` in the
 user's workspace. Stop if unavailable. Use that target root as the working
@@ -22,7 +22,7 @@ outside the repository so even truncated tool output can be recovered.
 ```sh
 result=$(mktemp "${TMPDIR:-/tmp}/jig-version.XXXXXXXX") || exit 1
 printf 'Result file %s\n' "$result"
-node "/absolute/plugin/root/scripts/version/bump.mjs" "MODE" > "$result"
+node "/absolute/plugin/root/scripts/version/release.mjs" plan "MODE" > "$result"
 rc=$?
 cat "$result"
 exit "$rc"

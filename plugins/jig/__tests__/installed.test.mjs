@@ -44,10 +44,10 @@ function fixture(t) {
   // Exercise the actual preflight snippet with the installed resource it links.
   const skill = skills.version;
   const text = read(skill);
-  const engine = resolve(dirname(skill), text.match(/\]\(([^)]+bump\.mjs)\)/)[1]);
+  const engine = resolve(dirname(skill), text.match(/\]\(([^)]+release\.mjs)\)/)[1]);
   const preflight = text.split('```sh\n')[1].split('```')[0];
   function version(mode) {
-    const command = preflight.replace('"/absolute/plugin/root/scripts/version/bump.mjs"', '"$1"')
+    const command = preflight.replace('"/absolute/plugin/root/scripts/version/release.mjs"', '"$1"')
       .replace('"MODE"', '"$2"');
     const output = run('sh', '-c', command, 'version', engine, mode);
     const [file, ...lines] = output.split('\n');

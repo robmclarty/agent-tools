@@ -95,7 +95,7 @@ The design splits three concerns:
 
 - **A shared workflow** ([version workflow](skills/version/workflow.md)) — the release workflow, the
   same everywhere. Drafts the changelog prose and runs git.
-- **A deterministic engine** (`scripts/version/bump.mjs`, zero dependencies) —
+- **A deterministic engine** (`scripts/version/release.mjs`, zero dependencies) —
   the dirty-tree check, target resolution, semver math, every version rewrite,
   and previous-release detection. Runs once per valid invocation.
   Codex explicitly executes it and retains its JSON. A bump rewrites files
@@ -200,15 +200,15 @@ Non-JavaScript project (version in a source constant):
 
 ### The engine, standalone
 
-`scripts/version/bump.mjs` is usable on its own — it always prints one JSON
+`scripts/version/release.mjs` is usable on its own — it always prints one JSON
 object and exits 0 even on expected failures (so a slash-command preflight never
 swallows the error). Set `JIG_ROOT` to the absolute jig package directory
 and run from the target repo:
 
 ```shell
-node "$JIG_ROOT/scripts/version/bump.mjs" init            # detection report, no writes
-node "$JIG_ROOT/scripts/version/bump.mjs" patch           # bump; JSON reports old/new/since/files
-node "$JIG_ROOT/scripts/version/bump.mjs" --repair-skew   # realign targets, no bump
+node "$JIG_ROOT/scripts/version/release.mjs" plan init            # detection report, no writes
+node "$JIG_ROOT/scripts/version/release.mjs" plan patch           # bump; JSON reports old/new/since/files
+node "$JIG_ROOT/scripts/version/release.mjs" plan --repair-skew   # realign targets, no bump
 ```
 
 It requires recent Node and a Git repository. All modes except `init`

@@ -17,7 +17,7 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 
-const engine = fileURLToPath(new URL('../bump.mjs', import.meta.url));
+const engine = fileURLToPath(new URL('../release.mjs', import.meta.url));
 
 function scratch_repo(changelog) {
   const root = mkdtempSync(join(tmpdir(), 'bump-changelog-'));
@@ -38,7 +38,7 @@ function scratch_repo(changelog) {
 }
 
 function run(root, arg) {
-  return JSON.parse(execFileSync('node', [engine, arg], { cwd: root, encoding: 'utf8' }));
+  return JSON.parse(execFileSync('node', [engine, 'plan', arg], { cwd: root, encoding: 'utf8' }));
 }
 
 function with_repo(changelog, fn) {

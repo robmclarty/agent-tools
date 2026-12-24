@@ -7,7 +7,8 @@
 //
 //   scratch_repo(t, {...})   build one: files, config, commits and tags
 //   add_remote(root)         give it an origin that is level with it
-//   engine(cwd, ...args)     run the engine there and read its one JSON object
+//   release(cwd, ...args)    run the engine there and read its one JSON object
+//   engine(cwd, ...args)     the same for `plan`, given what the user typed
 //   bumped(root, ...args)    a bump that has to succeed, as the facts of a release
 //   refused(cwd, ...args)    a run that has to stop, checked to have changed nothing
 //   fingerprint(root)        everything a refusal has to leave as it was
@@ -22,9 +23,9 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-// The command under test. The suites never name it, so a step that moves the engine
-// changes this line and no expectation.
-const ENGINE = [fileURLToPath(new URL('../../bump.mjs', import.meta.url))];
+// The engine under test. The suites never name it, so a step that moves it changes this file
+// and no expectation.
+const ENGINE = fileURLToPath(new URL('../../release.mjs', import.meta.url));
 
 const TMP = realpathSync(tmpdir());
 
@@ -158,13 +159,17 @@ export function fingerprint(root) {
 
 // Run the engine. Its contract is one JSON object on stdout and nothing else, so anything
 // that doesn't parse whole fails here, for every test.
-export function engine(cwd, ...args) {
-  const run = spawnSync(process.execPath, [...ENGINE, ...args], { cwd, encoding: 'utf8', env: ENV });
+export function release(cwd, ...args) {
+  const run = spawnSync(process.execPath, [ENGINE, ...args], { cwd, encoding: 'utf8', env: ENV });
   try {
     return { status: run.status, out: JSON.parse(run.stdout) };
   } catch {
     return assert.fail(`expected one JSON object from ${args.join(' ')}, got:\n${run.stdout}${run.stderr}`);
   }
+}
+
+export function engine(cwd, ...args) {
+  return release(cwd, 'plan', ...args);
 }
 
 // A bump that has to succeed, as the facts of a release.
