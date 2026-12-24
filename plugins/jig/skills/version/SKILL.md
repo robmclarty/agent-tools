@@ -28,7 +28,7 @@ repo is in the config, which the engine hands you: never hardcode any of it.
   wants this version all the same.
 - `--dry-run` after any of these — say what that release would be, and change nothing.
 - `--tag-only` — tag the current version's release, for one that was committed by hand. No
-  bump, no changelog.
+  bump, no changelog. Where the config pushes releases, this one is pushed next.
 - `--repair-skew` — force-align every configured version file to the authoritative
   file's current version. No bump, no changelog, no commit; changes are left in the
   working tree for review. One-shot recovery when version drift is discovered.

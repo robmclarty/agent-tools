@@ -165,6 +165,9 @@ The tag goes on the newest commit that marks the current version. In a repo that
 nothing yet the last commit will do, if the changelog has a section for that version. Anywhere
 else you hear how to tag the right commit by hand.
 
+What the config pushes for a release is pushed then as well, so with `publish.pushTag` this tag
+starts whatever your CI does with one. `publish.confirm` has you asked first.
+
 ### What a release does
 
 1. The engine checks everything that can stop a release before it writes a file:

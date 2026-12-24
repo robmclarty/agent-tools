@@ -84,6 +84,12 @@ test('a push that origin turns down comes with the way out, in the workflow and 
   for (const said of [step, row]) assert.match(said, /`origin`[\s\S]*merge[\s\S]*rebase/);
 });
 
+test('the skill and the README say that `--tag-only` pushes what the config pushes', () => {
+  const [, argument] = read_skill('SKILL.md').match(/\n- `--tag-only` —(.*?)\n- `/s);
+  const [, passage] = README.match(/\n\/jig:version --tag-only\n```\n(.*?)\n### /s);
+  for (const said of [argument, passage]) assert.match(said, /config push[\s\S]*pushed/);
+});
+
 for (const name of ['SKILL.md', 'codex/SKILL.md', 'workflow.md']) {
   test(`${name} has no git command that writes`, () => {
     const verbs = code_in(read_skill(name)).flatMap((code) => [...code.matchAll(/\bgit (?:-\S+ )*([\w-]+)/g)].map(([, verb]) => verb));
