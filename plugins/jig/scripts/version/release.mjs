@@ -64,7 +64,7 @@ import { check_clean_tree, find_repo_root } from './lib/git.mjs';
 import { detect_repo } from './lib/init.mjs';
 import { find_previous_release_sha } from './lib/markers.mjs';
 import { refuse } from './lib/refusal.mjs';
-import { bump_semver } from './lib/semver.mjs';
+import { next_version } from './lib/semver.mjs';
 import { read_target_version, resolve_targets, run_driver, write_target_version } from './lib/targets.mjs';
 
 function plan_bump(root, bump_type) {
@@ -86,7 +86,8 @@ function plan_bump(root, bump_type) {
   // match must abort the bump with the tree untouched, not half-rewritten.
   const olds = targets.map((t) => read_target_version(t));
   const current = olds[0];
-  const next = bump_semver(current, bump_type);
+  const { version: next, error } = next_version(current, { bump: bump_type }, { ids: [], start: 1 });
+  if (error) refuse('config', error);
   const since = find_previous_release_sha(root, config.marker);
 
   let files;
