@@ -22,7 +22,7 @@
  * Always emits exactly one JSON object to stdout — the skill consumes this
  * directly. The `mode` field tells the caller what happened:
  *
- *   { mode: 'bump',        old, new, since, files: [...], changed_count, skew_healed, changelog, settings }
+ *   { mode: 'bump',        old, new, since, since_kind, files: [...], changed_count, skew_healed, changelog, settings }
  *   { mode: 'repair-skew', old, new,        files: [...], changed_count, settings }
  *   { mode: 'init',        root, existing, candidates, markers }
  *   { mode: 'usage',       message, candidates }
@@ -31,11 +31,11 @@
  * `usage` means the arguments make no sense here. Its `candidates` are the ones that would,
  * each with the version it leads to.
  *
- * `since` on a successful bump is the SHA of the previous release — found via
- * the configured release-marker convention (tag-first when marker.tagAuthoritative,
- * else the commit-message patterns built from marker.commit + marker.legacy).
- * The skill uses it as the left boundary for the CHANGELOG commit range; null
- * means no prior release (initial release).
+ * `since` on a successful bump is the SHA of the previous release, and `since_kind`
+ * says whether a `tag` or a `commit` subject showed it. The newest one by version
+ * counts: before a candidate a release of any kind, before a final release the last
+ * final one. The skill uses it as the left boundary for the CHANGELOG commit range;
+ * null means no prior release (initial release).
  *
  * `changelog` on a successful bump says whether the configured changelog
  * exists and whether its first `##` entry is an Unreleased section
@@ -68,7 +68,7 @@ import { read_changelog } from './lib/changelog.mjs';
 import { load_config, settings_for } from './lib/config.mjs';
 import { check_clean_tree, find_repo_root } from './lib/git.mjs';
 import { detect_repo } from './lib/init.mjs';
-import { find_previous_release_sha } from './lib/markers.mjs';
+import { previous_release } from './lib/markers.mjs';
 import { refuse } from './lib/refusal.mjs';
 import { next_version, parse_version } from './lib/semver.mjs';
 import { read_target_version, resolve_targets, run_driver, write_target_version } from './lib/targets.mjs';
@@ -127,7 +127,7 @@ function plan_bump(root, request) {
   }
   const { version: next, error } = next_version(current, request, prerelease);
   if (error) return usage(root, error);
-  const since = find_previous_release_sha(root, config.marker);
+  const since = previous_release(root, config.marker, parse_version(next));
 
   let files;
   if (config.driver) {
@@ -152,7 +152,8 @@ function plan_bump(root, request) {
     mode: 'bump',
     old: current,
     new: next,
-    since,
+    since: since?.sha ?? null,
+    since_kind: since?.kind ?? null,
     files,
     changed_count: files.filter((f) => f.changed).length,
     skew_healed: files.filter((f) => f.skewed).map((f) => f.rel),
