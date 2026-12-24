@@ -39,6 +39,8 @@ const SHAPES = {
   'a version and a date': [['## 0.2.0 — 2026-01-02', '## 0.1.0 — 2026-01-01'], '## {version} — {date}', null],
   'a first release in words': [['## v0.2.0 — 2026-01-02', '## v0.1.0 — initial release'], '## v{version} — {date}', '## v{version} — initial release'],
   'a first release in words and none after it': [['## v0.2.0 — initial release'], '## v{version} — {date}', '## v{version} — initial release'],
+  'a first release in words and a date': [['## v0.2.0 — 2026-01-02', '## v0.1.0 — initial release — 2026-01-01'], '## v{version} — {date}', '## v{version} — initial release — {date}'],
+  'a first release in words and a date, and none after it': [['## [0.2.0] - First release (2026-01-02)'], '## [{version}] - {date}', '## [{version}] - First release ({date})'],
   'a release candidate on top': [['## v0.2.0-rc.1 — 2026-01-02', '## v0.1.0 — 2026-01-01'], '## v{version} — {date}', null],
   'another style before this one': [['## [0.2.0] - 2026-01-02', '## v0.1.0'], '## [{version}] - {date}', null],
 };

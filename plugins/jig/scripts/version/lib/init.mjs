@@ -61,12 +61,13 @@ function plist_versions(root) {
 // ---------------------------------------------------------------- the changelog
 
 // The templates that this changelog's headings were written from. `initial_heading` is for a
-// first release that has words where the later ones have a date, like `initial release`.
+// first release that has words where the later ones have a date, like `initial release`. A date
+// may come after them.
 function infer_headings(headings) {
   const templates = headings.filter((heading) => version_in_heading(heading) !== null).map(heading_template);
   if (templates.length === 0) return { heading: null, initial_heading: null };
   const first = templates.at(-1);
-  const dated = first.replace(/^(.*\{version\}\]?\s+\S\s+)[^{]+$/, '$1{date}');
+  const dated = first.replace(/^(.*\{version\}\]?\s+\S\s+)[^{]+(?:\{date\}.?)?$/, '$1{date}');
   const heading = templates.length > 1 ? templates[0] : dated;
   return { heading, initial_heading: dated !== first && dated === heading ? first : null };
 }
