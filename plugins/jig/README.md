@@ -154,7 +154,8 @@ authoritative version without bumping; leaves changes uncommitted for review):
    changelog opened with an Unreleased section (`## Unreleased` or `## [Unreleased]`)
    that already held entries, that section is the release, and the skill only adds
    entries for commits it doesn't cover. A release candidate leaves it alone and
-   gets a section below it.
+   gets a section below it, for what is new since the last candidate. The release
+   after them covers everything since the last final one.
 3. The engine checks the section, runs your narrow verify command (if any), and
    commits and tags exactly the release's files, with your marker convention. If the
    check fails, every file goes back to what it was. Nothing is retried, amended or

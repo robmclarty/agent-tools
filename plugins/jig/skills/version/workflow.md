@@ -274,6 +274,8 @@ In every error case: no edits, no git operations, no retry.
 
 - **No prior release** (`since: null`): summarize capabilities as an initial release,
   don't enumerate all history.
+- **A release after candidates**: `commits` holds everything since the last final release, so
+  its section covers the whole cycle. The candidates' own sections stay as they are.
 - **An Unreleased section** (`changelog.action` is `promote`): a release takes it over, and a
   candidate goes below it. A bespoke skill that drafted from commits may have hidden this
   habit; the engine's report, not the old skill's prose, says which case the repo is in.
