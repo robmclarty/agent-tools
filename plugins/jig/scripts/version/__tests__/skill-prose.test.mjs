@@ -91,6 +91,14 @@ for (const name of ['SKILL.md', 'codex/SKILL.md', 'workflow.md']) {
   });
 }
 
+test('the Codex skill asks for approval of every call, since each writes in `.git`', () => {
+  const calls = SOURCE.match(/const CALLS = \{ (.+) \};/)[1].split(', ');
+  assert.ok(calls.includes('plan') && calls.includes('push'), 'the engine names its calls');
+  const paragraph = read_skill('codex/SKILL.md').split('\n\n').find((each) => each.includes('`.git`')) ?? '';
+  assert.match(paragraph, /Request approval/);
+  assert.deepEqual(calls.filter((call) => !paragraph.includes(`\`${call}\``)), []);
+});
+
 test('Claude Code grants the engine, reading, editing and `git show`, and nothing else', () => {
   const [, granted] = read_skill('SKILL.md').match(/^allowed-tools: (.+)$/m);
   assert.deepEqual(granted.split(', '), [

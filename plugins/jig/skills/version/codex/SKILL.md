@@ -27,6 +27,11 @@ When `.claude/version.json` has `pushTag`, `upToDate` or `remoteTagCheck` on, a 
 the remote before it writes anything, and so do `--dry-run` and `--tag-only`: request network
 access for that one command.
 
+The engine keeps the release in progress in `.git`, which the sandbox lets nothing write to.
+Request approval for `plan`, `finish`, `push` and `abort` before you run each, or a release
+stops at its first write. With `init`, `doctor`, `--dry-run` or `--repair-skew`, `plan` writes
+nothing there.
+
 Run the engine's `plan` **exactly once**. Substitute the quoted absolute engine path
 and the validated literal argument, with each further word in quotes of its own
 (`"minor" "--pre" "rc"`). Capture stdout in a fresh temporary file
