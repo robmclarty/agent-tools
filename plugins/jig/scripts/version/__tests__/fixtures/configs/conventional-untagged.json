@@ -1,0 +1,7 @@
+{
+  "targets": [{ "type": "json", "path": "package.json", "key": "version" }],
+  "marker": { "commit": "chore(release): release {version}", "tag": false },
+  "changelog": { "path": "CHANGELOG.md", "style": "sections" },
+  "verify": "pnpm check",
+  "publish": { "pushTag": false, "pushBranch": false, "confirm": false }
+}

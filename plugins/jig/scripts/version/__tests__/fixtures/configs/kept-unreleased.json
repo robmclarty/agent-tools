@@ -1,0 +1,22 @@
+{
+  "targets": [
+    { "type": "json", "path": "package.json", "key": "version" }
+  ],
+  "marker": {
+    "commit": "v{version}",
+    "tag": true,
+    "tagAuthoritative": false,
+    "legacy": []
+  },
+  "changelog": {
+    "path": "CHANGELOG.md",
+    "style": "keep-a-changelog",
+    "linkRef": null
+  },
+  "verify": "pnpm check --only docs,links,spell,anchors --bail",
+  "publish": {
+    "pushTag": true,
+    "pushBranch": false,
+    "confirm": false
+  }
+}

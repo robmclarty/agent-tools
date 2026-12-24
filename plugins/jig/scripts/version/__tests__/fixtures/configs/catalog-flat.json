@@ -1,0 +1,19 @@
+{
+  "targets": [
+    { "type": "json", "path": ".claude-plugin/marketplace.json", "key": "metadata.version" }
+  ],
+  "marker": {
+    "commit": "v{version}",
+    "tag": true
+  },
+  "changelog": {
+    "path": "CHANGELOG.md",
+    "style": "flat"
+  },
+  "verify": null,
+  "publish": {
+    "pushTag": true,
+    "pushBranch": false,
+    "confirm": false
+  }
+}

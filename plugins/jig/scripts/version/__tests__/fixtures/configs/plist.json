@@ -1,0 +1,9 @@
+{
+  "targets": [
+    { "type": "regex", "path": "Info.plist", "match": "<key>CFBundleShortVersionString</key><string>{semver}</string>" }
+  ],
+  "marker": { "commit": "v{version}", "tag": true },
+  "changelog": { "path": "CHANGELOG.md", "style": "sections" },
+  "verify": "mise exec -- checkride",
+  "publish": { "pushTag": true, "pushBranch": true, "confirm": false }
+}

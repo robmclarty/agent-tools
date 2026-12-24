@@ -1,0 +1,24 @@
+{
+  "targets": [
+    { "type": "json", "path": "package.json", "key": "version" },
+    { "type": "regex", "path": "pyproject.toml", "match": "name = \"example\"\nversion = \"{semver}\"" },
+    { "type": "regex", "path": "uv.lock", "match": "name = \"example\"\nversion = \"{semver}\"" }
+  ],
+  "marker": {
+    "commit": "v{version}",
+    "tag": true,
+    "tagAuthoritative": false,
+    "legacy": ["chore(release): bump Example to {version} and add changelog"]
+  },
+  "changelog": {
+    "path": "CHANGELOG.md",
+    "style": "sections",
+    "linkRef": null
+  },
+  "verify": "pnpm check --only docs,links,spell,lockfile",
+  "publish": {
+    "pushTag": false,
+    "pushBranch": false,
+    "confirm": false
+  }
+}
