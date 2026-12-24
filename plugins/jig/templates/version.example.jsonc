@@ -33,7 +33,7 @@
   // the engine finds the previous release (the changelog range boundary).
   "marker": {
     "commit": "v{version}",            // default; e.g. "chore: release {version}"
-    "tag": false,                      // create + (per publish) push an annotated v-tag
+    "tag": true,                       // create + (per publish) push an annotated v-tag
     "tagAuthoritative": false,         // true: tags, not commit messages, mark releases
     "legacy": []                       // older message conventions still in history,
                                        // e.g. ["chore: bump version to {version}"]
