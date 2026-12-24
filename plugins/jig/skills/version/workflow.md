@@ -212,8 +212,8 @@ review. Suggest they inspect with `git diff` and commit however they see fit.
 
 ## Steps — init
 
-The engine emitted a detection report (`existing`, `candidates`, `markers`). Your job:
-draft `.claude/version.json`, get it approved, write it.
+The engine emitted a detection report: `existing`, `candidates`, `markers`, `changelog`,
+`lockfiles` and `voice`. Your job: draft `.claude/version.json`, get it approved, write it.
 
 1. **Already configured?** If `existing.config` is `"valid"`, this repo is set up —
    read `.claude/version.json`, show it, ask what they want changed, and stop. If
@@ -231,19 +231,26 @@ draft `.claude/version.json`, get it approved, write it.
      `.claude-plugin/marketplace.json` with key `metadata.version`;
      `version_constants` → regex targets (build the `match` literal from the reported
      line, replacing the version with `{semver}`). `package_manifests`/`version_ts` →
-     `discover` glob rules rather than static entries.
+     `discover` glob rules rather than static entries. `pyproject` and `info_plists` come
+     with the `match` for a regex target, to use as it is. Then the `target` of each entry
+     in `lockfiles` whose `manifest` is a target.
    - `marker`: `markers.last_v_commit` → `"v{version}"`; `last_chore_release` →
      `"chore: release {version}"`; a different *older* convention (e.g.
      `last_chore_bump`) → add it to `legacy`. `last_v_tag` present → `"tag": true`,
      and `"tagAuthoritative": true` when tags (not commit messages) are what mark
      releases — e.g. a tag-triggered publish workflow. No tag anywhere → `"tag": false`,
      and say so: a config that leaves it out makes tags.
-   - `changelog.style` from `existing.changelog.first_release_heading` (the first `##`
-     heading that isn't an Unreleased section): `## [` → `keep-a-changelog`; `## v`
-     with a date → `sections`; bare `## X.Y.Z` → `flat`; any other shape → the nearest
-     of these and a `heading` of its own, like `"## {version} — {date}"`. If
-     `existing.changelog.unreleased` is true, the repo writes entries as it goes, and
-     bumps will promote that section; say so when you propose the config.
+   - `changelog.style` from the report's `changelog.heading`, the template of the headings
+     in use: `## [{version}] - {date}` → `keep-a-changelog`; `## v{version} — {date}` →
+     `sections`; `## {version}` → `flat`; any other → the nearest of these, and that
+     template as the config's `heading`. `initial_heading` → `initialHeading`. Read the last
+     few entries for the `sections` they have and how those look (`sectionStyle`).
+   - `changelog.unreleased` in the report: `entries` → the repo writes them as it goes, and
+     bumps will promote that section; say so when you propose the config. `empty` → the repo
+     keeps an empty one, so set `unreleased.keepEmpty`.
+   - `changelog.anchor` is what a workflow finds a release's notes by. The heading has to
+     match its `pattern`: if it doesn't, CI misses the notes today, so say that.
+   - `voice` names prose that the engine finds by itself, so it needs no key.
    - `verify`: only name a command you've confirmed exists (check package.json
      scripts); otherwise `null`.
    - `publish`: pushes require `markers.has_remote`; set `"confirm": true` whenever a
@@ -256,8 +263,9 @@ draft `.claude/version.json`, get it approved, write it.
    the plugin: config generation is judgment, so the user signs off.
 
 5. **Wrap up.** If a bespoke skill was migrated, recommend deleting its directory
-   and offer to do it. Suggest the first patch release or, if needed, a separate
-   `--repair-skew` invocation (it can rewrite files).
+   and offer to do it. Suggest `doctor` next, to hold the new config against the repo, then
+   to commit the config, since a release starts from a clean tree, and `patch --dry-run`.
+   Add `--repair-skew` if the version files disagree. Each is an invocation of its own.
 
 ## Steps — doctor
 

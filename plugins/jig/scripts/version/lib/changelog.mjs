@@ -72,6 +72,11 @@ export function extract_section(text, anchor) {
   return (end === -1 ? rest : rest.slice(0, end)).join('\n').trim();
 }
 
+// Whether a section has more in it than headings and links.
+export function has_text(section) {
+  return section.split('\n').some(is_text);
+}
+
 // What keeps a section from going out, in words that say what to do about it. A marker in a
 // code span is somebody writing about markers.
 export function section_problems(text, anchor) {
@@ -84,7 +89,7 @@ export function section_problems(text, anchor) {
     problems.push("the release's heading is gone: put it back as the plan gave it");
   } else if (headings.length > 1) {
     problems.push(`the release's heading is on lines ${headings.join(' and ')}: keep one`);
-  } else if (!extract_section(text, anchor).split('\n').some(is_text)) {
+  } else if (!has_text(extract_section(text, anchor))) {
     problems.push(`the section on line ${headings[0]} has no text`);
   }
   return problems;

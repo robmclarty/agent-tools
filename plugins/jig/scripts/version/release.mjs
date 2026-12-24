@@ -51,7 +51,10 @@
  *   usage        the arguments make no sense here, and `candidates` are the ones that
  *                would, each with the version it leads to: message, candidates
  *   repair-skew  old, new, files, changed_count, settings
- *   init         root, existing, candidates, markers
+ *   init         root, existing, candidates, markers, and what the files say for a config:
+ *                changelog (the `heading` its releases have, the `initial_heading` where the
+ *                first has its own, `unreleased`, which is `empty`, `entries` or null, and
+ *                the `anchor` CI finds the notes by), lockfiles (the targets they need), voice
  *   doctor       findings, each with its `id`, its `severity` (`error` or `warning`) and a
  *                `message`. None means that the config fits the repository
  *   error        error_type, message

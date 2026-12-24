@@ -114,6 +114,14 @@ have a bespoke version skill, migrates its conventions):
 /jig:version init
 ```
 
+Check that it fits, now and after you change it or the repo:
+
+```shell
+/jig:version doctor
+```
+
+It reads only, and asks no remote. [What it finds](#what-doctor-finds) is listed below.
+
 Then cut releases:
 
 ```shell
@@ -152,14 +160,6 @@ Tag a release that was committed by hand and never tagged, without bumping anyth
 
 The tag goes on the newest commit that marks the current version. Without one it goes on the
 last commit, if the changelog has a section for that version, and otherwise nothing happens.
-
-Check that a config fits its repo, after you wrote or changed either:
-
-```shell
-/jig:version doctor
-```
-
-It reads only, and asks no remote. [What it finds](#what-doctor-finds) is listed below.
 
 ### What a release does
 
