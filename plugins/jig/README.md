@@ -120,6 +120,7 @@ Then cut releases:
 /jig:version patch     # 0.4.6 → 0.4.7
 /jig:version minor     # 0.4.6 → 0.5.0
 /jig:version major     # 0.4.6 → 1.0.0
+/jig:version 0.6.0     # that very version
 ```
 
 A bare `/jig:version` lists the versions you could make. When a commit says it breaks

@@ -9,6 +9,7 @@ Accept only these arguments after `$jig:version` from the user's request:
   which is letters, digits and hyphens only
 - `pre`, alone or followed by such a name
 - `release`, alone
+- an exact version like `1.4.0`, alone: letters, digits, dots, hyphens and a plus only
 - `--allow-breaking` after any of these, only when the user typed it
 - `init` or `--repair-skew`, alone
 

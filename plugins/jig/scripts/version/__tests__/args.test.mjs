@@ -23,6 +23,8 @@ const FORMS = {
   pre: { pre: null },
   'pre beta': { pre: 'beta' },
   release: { release: true },
+  '1.4.0': { exact: '1.4.0' },
+  'v1.4.0-rc.1': { exact: '1.4.0-rc.1' },
   '--repair-skew': 'repair-skew',
   init: 'init',
 };
@@ -36,7 +38,7 @@ for (const [line, expected] of Object.entries(FORMS)) {
 
 test('--allow-breaking goes with any release', () => {
   assert.equal(parse_args(['minor']).allow_breaking, false);
-  for (const line of ['minor --allow-breaking', '--allow-breaking minor', 'minor --pre rc --allow-breaking', 'release --allow-breaking']) {
+  for (const line of ['minor --allow-breaking', '--allow-breaking minor', 'minor --pre rc --allow-breaking', 'release --allow-breaking', '1.4.0 --allow-breaking']) {
     const { request, allow_breaking } = parse_args(line.split(' '));
     assert.ok(request, line);
     assert.equal(allow_breaking, true, line);
@@ -45,7 +47,7 @@ test('--allow-breaking goes with any release', () => {
 
 const NONSENSE = [
   'minor --pre', 'minor rc', 'minor --pre rc 2', 'pre beta 2', 'release minor', '--pre rc', 'patch --repair-skew',
-  'init minor', 'init --allow-breaking', '--allow-breaking', 'Minor',
+  '1.4.0 --pre rc', 'minor 1.4.0', 'init minor', 'init --allow-breaking', '--allow-breaking', 'Minor', 'version 1.4.0',
 ];
 
 for (const line of NONSENSE) {
@@ -80,9 +82,32 @@ test('a repository without a config still gets the message', (t) => {
   assert.deepEqual(out.candidates, {});
 });
 
+// ---------------------------------------------------------------- an exact version
+
+test('an exact version is a release like any other, with or without the v of its tag', (t) => {
+  for (const line of ['1.4.0', 'v1.4.0']) {
+    const root = repo_at(t, '1.2.3');
+    const { old, new: version, tag, heading } = bumped(root, line);
+    assert.deepEqual({ old, version, tag, heading }, {
+      old: '1.2.3', version: '1.4.0', tag: 'v1.4.0', heading: '## v1.4.0 — {date}',
+    });
+    assert.equal(JSON.parse(read(root, 'package.json')).version, '1.4.0');
+  }
+});
+
+test('an exact version has to be one, and to come after the current one', (t) => {
+  const root = repo_at(t, '1.2.3');
+  const says = { '1.4': /1\.4 isn't a semantic version/, '1.2.3': /1\.2\.3 doesn't come after 1\.2\.3/, '1.2.2': /1\.2\.2 doesn't come after/ };
+  for (const [version, expected] of Object.entries(says)) {
+    const { type, message } = refused(root, version);
+    assert.equal(type, 'usage', version);
+    assert.match(message, expected);
+  }
+});
+
 // ---------------------------------------------------------------- release candidates
 
-for (const args of [['minor', '--pre', 'rc'], ['pre'], ['pre', 'beta'], ['release']]) {
+for (const args of [['minor', '--pre', 'rc'], ['pre'], ['pre', 'beta'], ['release'], ['1.4.0-rc.1']]) {
   test(`prerelease_disabled: \`${args.join(' ')}\` waits for the config to allow it`, (t) => {
     const { status, type, message } = refused(repo_at(t, '1.2.3'), ...args);
     assert.equal(type, 'prerelease_disabled');

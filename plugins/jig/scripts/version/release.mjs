@@ -17,6 +17,7 @@
  *     [--pre <name>]          → the first candidate for it, like 1.2.0-rc.1
  *   pre [<name>]              → the next candidate
  *   release                   → the release that the candidates were for
+ *   1.4.0                     → that version, when it comes after the current one
  *     [--allow-breaking]      → with any of these: the user knows that a commit breaks
  *                               something and wants this version all the same
  *   --repair-skew             → force-align every target to the authoritative
@@ -158,11 +159,17 @@ function usage(root, message) {
   return { mode: 'usage', message, candidates: candidates_for(root) };
 }
 
+// Whether a request makes a release candidate, or the release that some were for.
+function is_about_candidates({ pre, release, exact = '' }) {
+  const version = parse_version(exact);
+  return pre !== undefined || release || (version !== null && is_prerelease(version));
+}
+
 function plan_release(root, request, allow_breaking) {
   check_tree(root);
   const config = load_config(root);
   const { marker, preflight, publish, changelog, semver } = config;
-  if ((request.pre !== undefined || request.release) && !semver.prerelease.enabled) {
+  if (is_about_candidates(request) && !semver.prerelease.enabled) {
     refuse('prerelease_disabled', "this repository doesn't make release candidates. Set `semver.prerelease.enabled` in .claude/version.json once its CI handles their tags.");
   }
   check_branch(root, preflight.branch, publish.pushBranch);

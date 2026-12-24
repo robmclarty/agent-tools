@@ -3,7 +3,7 @@
 
 const BUMPS = ['patch', 'minor', 'major'];
 const ALONE = { init: 'init', '--repair-skew': 'repair-skew' };
-const FORMS = '(patch|minor|major [--pre <name>] | pre [<name>] | release) [--allow-breaking] | --repair-skew | init';
+const FORMS = '(patch|minor|major [--pre <name>] | pre [<name>] | release | <version>) [--allow-breaking] | --repair-skew | init';
 
 export function parse_args(args) {
   const alone = args.find((a) => Object.hasOwn(ALONE, a));
@@ -22,5 +22,7 @@ function read_request([form, ...rest]) {
   }
   if (form === 'pre' && rest.length < 2) return { pre: rest[0] ?? null };
   if (form === 'release' && rest.length === 0) return { release: true };
+  // People type a tag's `v` in front, and mean the version.
+  if (/^v?\d/.test(form) && rest.length === 0) return { exact: form.replace(/^v/, '') };
   return { error: `unknown argument: ${[form, ...rest].join(' ')} (expected ${FORMS}).` };
 }

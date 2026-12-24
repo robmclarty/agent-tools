@@ -218,6 +218,13 @@ test('confirm: a commit that range.exclude matches is asked about too', (t) => {
   assert.equal(asked(repo_with(t, { commits, range: { exclude: ['^chore\\(plan\\):'] } }), 'minor').required, 'major');
 });
 
+test('an exact version is held to the same rule as the bump it comes to', (t) => {
+  const root = repo_with(t, { commits: BREAKING });
+  const { requested, required, new: version } = asked(root, '1.4.0');
+  assert.deepEqual({ requested, required, version }, { requested: 'minor', required: 'major', version: '1.4.0' });
+  assert.equal(bumped(root, '2.0.0').new, '2.0.0');
+});
+
 test('the question is settled by the bump that fits, or by saying so', (t) => {
   assert.equal(bumped(repo_with(t, { commits: BREAKING }), 'major').new, '2.0.0');
   assert.equal(bumped(repo_with(t, { commits: BREAKING }), 'minor', '--allow-breaking').new, '1.3.0');

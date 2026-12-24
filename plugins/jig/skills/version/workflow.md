@@ -173,7 +173,9 @@ written.
 
 Show those commits and ask what the user wants: the `required` bump, or this version all the
 same. Then stop. The answer is an invocation of its own: the same arguments with `required`
-in place of the bump, or with `--allow-breaking` after them. Never choose for them.
+in place of the bump, or with `--allow-breaking` after them. `pre`, `release` and an exact
+version have no bump to replace. There it's `major --pre rc` for a candidate and the exact
+version, like `2.0.0`, for a release. Never choose for them.
 
 ## Steps — repair-skew
 
