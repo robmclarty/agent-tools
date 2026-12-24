@@ -165,6 +165,10 @@ On `planned` the JSON states every fact of the release, so work none of them out
    - `push_failed` → the commit and the tag are made and stay here. Show `step` and `output`.
      `push` can be called again once the cause is gone, and sends nothing twice. Never force
      a push or delete a tag to get past it.
+     When `origin` has commits that this branch doesn't, tell the user how to go on: merge
+     them, push the branch by hand, and then `push` sends the tag. A merge has more in it than
+     the release, so `push` never sends one by itself. After a rebase the tag would be on a
+     commit that the branch no longer has.
    - `error` → "Steps — error".
 
 8. **Report.** Old version, new version (both from the plan), commit SHA, tag name (if

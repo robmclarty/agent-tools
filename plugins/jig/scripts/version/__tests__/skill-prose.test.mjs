@@ -77,6 +77,13 @@ test('the workflow says what to do with every answer and every error of the engi
   assert.deepEqual([...MODES, ...ERRORS].filter((name) => !told(name)), []);
 });
 
+test('a push that origin turns down comes with the way out, in the workflow and the README', () => {
+  // What is said of `push_failed`, up to the next answer or the end of the row.
+  const [, step] = read_skill('workflow.md').match(/- `push_failed` →(.*?)\n   - `/s);
+  const [, row] = README.match(/`push_failed` when (.*) \|/);
+  for (const said of [step, row]) assert.match(said, /`origin`[\s\S]*merge[\s\S]*rebase/);
+});
+
 for (const name of ['SKILL.md', 'codex/SKILL.md', 'workflow.md']) {
   test(`${name} has no git command that writes`, () => {
     const verbs = code_in(read_skill(name)).flatMap((code) => [...code.matchAll(/\bgit (?:-\S+ )*([\w-]+)/g)].map(([, verb]) => verb));

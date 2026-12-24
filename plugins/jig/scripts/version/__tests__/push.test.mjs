@@ -178,6 +178,22 @@ test('push_failed: a remote that has moved on is not overwritten, and gets no ta
   assert.deepEqual(refs_of(remote), before);
 });
 
+// The way out that the workflow and the README tell of.
+test('push_failed: once the remote is merged and the branch pushed by hand, the tag goes out', (t) => {
+  const root = repo_with(t, BOTH);
+  const remote = add_remote(root);
+  push_from_elsewhere(root, remote);
+  const { sha: released } = finished(root);
+  assert.equal(push(root).step, 'branch');
+  git(root, 'pull', '-q', '--no-rebase', '--no-edit', 'origin', 'main');
+  assert.equal(push(root).step, 'branch', 'the merge is not the release, so it stays here');
+  git(root, 'push', '-q', 'origin', 'main');
+  write(remote, { 'hooks/update': recorder() });
+  assert.deepEqual(push(root), { mode: 'pushed', branch: 'main', tag: 'v1.2.4' });
+  assert.equal(read(remote, 'received'), 'refs/tags/v1.2.4\n');
+  assert.equal(on_remote(remote, 'v1.2.4'), released);
+});
+
 test('push_failed: a remote that is gone', (t) => {
   const root = repo_with(t, { pushBranch: true });
   const remote = add_remote(root);

@@ -303,7 +303,7 @@ What it did, or why it didn't, is the object's `mode`:
 | `plan` and a release | `planned`, or `dry-run` when you asked for one. `confirm` when a commit breaks something that the version doesn't say. `usage` when no release fits what you typed, with the versions you could make. |
 | `plan` and one of the others | `init`, `doctor`, `tagged` or `repair-skew`. |
 | `finish` | `finished`. `invalid_changelog` when the section isn't ready, with what to mend. `verify_failed` when the check found something, and then the release's files are back as they were. `commit_failed` when a hook or Git turned the commit down, and then it's all still staged. |
-| `push` | `pushed`. `push_skipped` when there's nothing to send, or no `origin`. `push_failed` when some of it didn't get through; call it again once the cause is gone. |
+| `push` | `pushed`. `push_skipped` when there's nothing to send, or no `origin`. `push_failed` when some of it didn't get through; call it again once the cause is gone. If `origin` had moved on, merge what's there (don't rebase) and push the branch yourself first: `push` sends the release's own commit and no merge. |
 | `abort` | `aborted`: the release's files are back as they were before `plan`. A commit that has the release in it stays, and you hear which one it is. |
 | any of them | `error`, with an `error_type` for a script and a `message` for a person. |
 
