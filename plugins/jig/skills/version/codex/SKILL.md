@@ -25,7 +25,7 @@ directory for every command and repository edit. Respect native approvals.
 When `.claude/version.json` has `pushTag`, `upToDate` or `remoteTagCheck` on, a release asks
 the remote before it writes anything: request network access for that one command.
 
-Run the engine **exactly once**. Substitute the quoted absolute engine path
+Run the engine's `plan` **exactly once**. Substitute the quoted absolute engine path
 and the validated literal argument, with each further word in quotes of its own
 (`"minor" "--pre" "rc"`). Capture stdout in a fresh temporary file
 outside the repository so even truncated tool output can be recovered.
@@ -41,7 +41,8 @@ exit "$rc"
 
 It can rewrite files immediately. Retain that JSON for the entire workflow,
 including across approval pauses. Read the same file in parts if needed.
-Never rerun the engine, even on failure or missing output. Stop and report
-unreadable or unexpected results. Follow the shared workflow for the returned
+Never rerun `plan`, even on failure or missing output. Stop and report
+unreadable or unexpected results. The engine's later calls are the same script with
+`finish` or `abort` as its only argument. Follow the shared workflow for the returned
 mode, using only its version values. Use `$jig:version` for follow-up suggestions.
 Remove only your temporary result file when finished.

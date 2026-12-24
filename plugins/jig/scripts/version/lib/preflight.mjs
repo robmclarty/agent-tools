@@ -7,31 +7,37 @@
 import { execFileSync } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { ask_git, git } from './git.mjs';
+import { ask_git, current_branch, git } from './git.mjs';
 import { refuse } from './refusal.mjs';
 import { is_enough, step_between } from './semver.mjs';
+import { read_state } from './state.mjs';
 
 const NETWORK_TIMEOUT = 20_000;
 
+// New files count, even for somebody whose git keeps quiet about them: `finish` would find
+// them when the release is half made.
 export function check_tree(root) {
   let status;
   try {
-    status = git(root, ['status', '--porcelain']).trimEnd();
+    status = git(root, ['status', '--porcelain', '--untracked-files=normal']).trimEnd();
   } catch (err) {
     refuse('runtime', `git status failed: ${err.message}`);
   }
   if (status === '') return;
+  const state = read_state(root);
+  const unfinished = state !== null && state.sha === undefined;
   refuse(
     'dirty_tree',
     `working tree is not clean — refusing to bump.\n` +
       `  a release commit must contain only the version bump + CHANGELOG.\n` +
-      `  uncommitted changes:\n${status.split('\n').map((l) => `  ${l}`).join('\n')}`,
+      `  uncommitted changes:\n${status.split('\n').map((l) => `  ${l}`).join('\n')}` +
+      (unfinished ? `\n  the release of ${state.new} was planned here and never finished. \`abort\` puts its files back.` : ''),
   );
 }
 
 export function check_branch(root, branch) {
   if (branch === null) return;
-  const current = ask_git(root, ['symbolic-ref', '--short', 'HEAD']);
+  const current = current_branch(root);
   if (current === branch) return;
   refuse('wrong_branch', `releases are made from \`${branch}\`, and this is ${current ? `\`${current}\`` : 'a detached HEAD'}.`);
 }
@@ -39,6 +45,13 @@ export function check_branch(root, branch) {
 export function check_driver(root, driver) {
   if (driver === null || existsSync(resolve(root, driver))) return;
   refuse('config', `driver script not found: ${driver}`);
+}
+
+// `git add` turns down a file that git ignores, and by then the release is half made.
+export function check_ignored(root, paths) {
+  const ignored = ask_git(root, ['check-ignore', '--', ...paths]);
+  if (ignored === null) return;
+  refuse('config', `git ignores what this release has to commit: ${ignored.split('\n').join(', ')}.`);
 }
 
 // `versions` are the ones the targets hold, in the same order.

@@ -55,10 +55,29 @@ export function extract_section(text, anchor) {
   return (end === -1 ? rest : rest.slice(0, end)).join('\n').trim();
 }
 
+// What keeps a section from going out, in words that say what to do about it. A marker in a
+// code span is somebody writing about markers.
+export function section_problems(text, anchor) {
+  const lines = (text ?? '').split('\n');
+  const on_lines = (test) => lines.flatMap((line, i) => (test(line) ? [i + 1] : []));
+  const markers = on_lines((line) => line.replace(/`[^`]*`/g, '').includes('<!-- version:'));
+  const headings = on_lines((line) => anchor.test(line));
+  const problems = markers.map((line) => `line ${line} still has a marker: do what it asks for, then take it out`);
+  if (headings.length === 0) {
+    problems.push("the release's heading is gone: put it back as the plan gave it");
+  } else if (headings.length > 1) {
+    problems.push(`the release's heading is on lines ${headings.join(' and ')}: keep one`);
+  } else if (!extract_section(text, anchor).split('\n').some(is_text)) {
+    problems.push(`the section on line ${headings[0]} has no text`);
+  }
+  return problems;
+}
+
 // ---------------------------------------------------------------- the section
 
 const is_entry = (line) => line.startsWith('## ');
 const is_blank = (line) => line.trim() === '';
+const is_text = (line) => !is_blank(line) && !line.startsWith('#') && !REFERENCE_RE.test(line);
 
 function without_trailing_blanks(lines) {
   return lines.slice(0, lines.findLastIndex((line) => !is_blank(line)) + 1);
@@ -103,8 +122,7 @@ export function place_section(text, { heading, kind, body }, { preamble, unrelea
 
   const above = [...lines.slice(0, first), ...(unreleased.keepEmpty ? [lines[first], ''] : [])];
   const written = without_trailing_blanks(lines.slice(first + 1, second));
-  const has_entries = written.some((line) => !is_blank(line) && !line.startsWith('#'));
-  return has_entries
+  return written.some(is_text)
     ? placed('promote', above, [heading, ...written, '', MARKERS.review], lines.slice(second), MARKERS.review)
     : placed('promote', above, drafted, lines.slice(second), left);
 }

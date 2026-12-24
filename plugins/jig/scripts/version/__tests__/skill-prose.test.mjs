@@ -8,23 +8,26 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { ENV, engine, scratch_repo } from './helpers/repo.mjs';
+import { ENV, engine, fill_section, release, scratch_repo } from './helpers/repo.mjs';
 
 const PLUGIN = fileURLToPath(new URL('../../..', import.meta.url));
 const PACKAGE = { type: 'json', path: 'package.json', key: 'version' };
 
 const read_skill = (name) => readFileSync(join(PLUGIN, 'skills/version', name), 'utf8');
 
-// The names in the steps of a bump: a path like `settings.changelog.path`, or a word with an
-// underscore in it, wherever in the answer that may be.
+// The names in the steps of a release: a path like `settings.changelog.path`, or a word with an
+// underscore in it, wherever in the answer that may be. From the step that calls `finish` on,
+// the words are its modes, and `push` is what it says of the push.
 const STEPS = read_skill('workflow.md').split('## Steps — repair-skew')[0];
+const [PLANNED, FINISHED] = STEPS.split('**Call `finish`.**');
 const PATHS = /`((?:settings|changelog|format|files\[\])(?:\.\w+)+)`/g;
 const WORDS = /`([a-z]+(?:_[a-z]+)+)`/g;
-const names = (pattern) => [...new Set([...STEPS.matchAll(pattern)].map(([, name]) => name))];
+const names = (text, pattern) => [...new Set([...text.matchAll(pattern)].map(([, name]) => name))];
+const at = (answer, path) => path.replace('[]', '.0').split('.').reduce((value, key) => value?.[key], answer);
 
-test('every name that the workflow reads from a bump is in the answer', (t) => {
-  // A bump with something to say under each of them.
-  const { out } = engine(scratch_repo(t, {
+test('every name that the workflow reads from a release is in the answers', (t) => {
+  // A release with something to say under each of them.
+  const root = scratch_repo(t, {
     files: {
       'package.json': { name: 'example', version: '1.2.3' },
       'plugin.json': { name: 'example', version: '1.1.0' },
@@ -35,18 +38,21 @@ test('every name that the workflow reads from a bump is in the answer', (t) => {
       targets: [PACKAGE, { ...PACKAGE, path: 'plugin.json' }],
       changelog: { style: 'keep-a-changelog', linkRef: 'https://example.com/v{version}' },
     },
-  }), 'minor');
-  assert.equal(out.new, '1.3.0', out.message);
-
-  const paths = names(PATHS);
-  const words = names(WORDS);
+  });
+  const planned = engine(root, 'minor').out;
+  assert.equal(planned.new, '1.3.0', planned.message);
+  const paths = names(STEPS, PATHS);
+  const words = names(PLANNED, WORDS);
   assert.ok(paths.length > 5 && words.length > 0, 'the workflow names what it reads');
-  const at = (path) => path.replace('[]', '.0').split('.').reduce((value, key) => value?.[key], out);
-  const missing = [
-    ...paths.filter((path) => at(path) === undefined),
-    ...words.filter((word) => !JSON.stringify(out).includes(`"${word}":`)),
-  ];
-  assert.deepEqual(missing, []);
+  assert.deepEqual(paths.filter((path) => at(planned, path) === undefined), []);
+  assert.deepEqual(words.filter((word) => !JSON.stringify(planned).includes(`"${word}":`)), []);
+
+  fill_section(root, planned, '');
+  const finished = release(root, 'finish').out;
+  assert.equal(finished.mode, 'finished', finished.message);
+  const left = names(FINISHED, /`(push\.\w+)`/g);
+  assert.ok(left.length > 0, 'the workflow names what is left to do');
+  assert.deepEqual(left.filter((path) => at(finished, path) === undefined), []);
 });
 
 test("Claude Code's own line starts a release, and the skill may run it", (t) => {

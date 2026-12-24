@@ -3,8 +3,14 @@
  * Config-driven release engine — deterministic backend for the `/version` skill.
  *
  * Generalizes the gen-3 bump scripts (ridgeline, fascicle, weft) into one engine
- * driven by a per-repo `.claude/version.json`. Run as `release.mjs plan` followed by
- * raw arguments matching the skill's `$ARGUMENTS`:
+ * driven by a per-repo `.claude/version.json`. A release takes these calls, with the
+ * model's words for the changelog between the first and the second:
+ *
+ *   plan <arguments>   check everything, write the versions and an empty section
+ *   finish             check the section, run `verify`, commit and tag
+ *   abort              instead of `finish`: put every file back
+ *
+ * The arguments of `plan` are the skill's raw `$ARGUMENTS`:
  *
  *   patch | minor | major     → the next release
  *     [--pre <name>]          → the first candidate for it, like 1.2.0-rc.1
@@ -20,8 +26,7 @@
  * Whatever can stop a release is checked before the first file is written:
  * the tree, the branch and what the remote has, the version files, the tag and
  * the changelog heading, and that there is something to release. Every answer
- * but `planned` and `repair-skew` leaves the repository as it was. The exception
- * is a driver that fails halfway.
+ * to `plan` but `planned` and `repair-skew` leaves the repository as it was.
  *
  * Always emits exactly one JSON object to stdout — the skill consumes this
  * directly. The `mode` field tells the caller what happened:
@@ -38,6 +43,18 @@
  *   repair-skew  old, new, files, changed_count, settings
  *   init         root, existing, candidates, markers
  *   error        error_type, message
+ *
+ * and to the other calls:
+ *
+ *   finished           the release is committed and tagged: sha, tag, section (the notes
+ *                      as CI will find them), push (what is left to push, whether to ask
+ *                      first, and the config's follow_ups)
+ *   invalid_changelog  nothing is changed. `finish` can run again once the problems are
+ *                      gone: problems
+ *   verify_failed      every file is back as it was before `plan`: command, exit, tail
+ *   commit_failed      a hook, or git itself, turned the commit down. Everything is still
+ *                      staged, for `finish` or `abort`: output
+ *   aborted            every file is back as it was before `plan`: old, new, restored
  *
  * In a plan, `tag` is null for a repository that makes none, and `kind` is `release`
  * or `prerelease`.
@@ -85,16 +102,18 @@ import {
   add_reference, heading_anchor, list_commits, place_section, read_changelog, render_heading, today, write_changelog,
 } from './lib/changelog.mjs';
 import { load_config, settings_for } from './lib/config.mjs';
-import { find_repo_root } from './lib/git.mjs';
+import { abort, finish } from './lib/finish.mjs';
+import { current_branch, find_repo_root, git } from './lib/git.mjs';
 import { detect_repo } from './lib/init.mjs';
 import { previous_release } from './lib/markers.mjs';
 import {
-  breaking_question, check_anchor, check_branch, check_driver, check_heading, check_level, check_remote_tag, check_skew,
-  check_tag, check_tree,
+  breaking_question, check_anchor, check_branch, check_driver, check_heading, check_ignored, check_level,
+  check_remote_tag, check_skew, check_tag, check_tree,
 } from './lib/preflight.mjs';
 import { fit_range, read_range } from './lib/range.mjs';
 import { refuse } from './lib/refusal.mjs';
 import { is_prerelease, next_version, parse_version } from './lib/semver.mjs';
+import { record_changes, start_release } from './lib/state.mjs';
 import { read_target_version, resolve_targets, run_driver, write_target_version } from './lib/targets.mjs';
 import { fill } from './lib/text.mjs';
 
@@ -141,6 +160,8 @@ function plan_release(root, request, allow_breaking) {
     refuse('config', `${targets[0].rel} holds ${current}, which isn't a semantic version.`);
   }
   check_skew(config.skew, targets, olds);
+  const paths = [...targets.map(({ rel }) => rel), changelog.path];
+  check_ignored(root, paths);
 
   const { version: next, error } = next_version(current, request, semver.prerelease);
   if (error) return usage(root, error);
@@ -174,20 +195,39 @@ function plan_release(root, request, allow_breaking) {
   if (question !== null && !allow_breaking) return { mode: 'confirm', ...question, old: current, new: next };
 
   const body = changelog.draft === 'conventional' ? list_commits(commits, changelog) : null;
-  const { text, action, line, marker: left } = place_section(existing, { heading, kind, body }, changelog);
-  const files = write_versions(root, config, targets, olds, next);
-  write_changelog(root, changelog.path, changelog.linkRef === null ? text : add_reference(text, next, fill(changelog.linkRef, values)));
+  const { text, ...section } = place_section(existing, { heading, kind, body }, changelog);
+  const link = changelog.linkRef === null ? null : fill(changelog.linkRef, values);
+
+  // Asked again, since a remote can take its time to answer.
+  check_tree(root);
+  const state = {
+    head: git(root, ['rev-parse', 'HEAD']).trim(),
+    branch: current_branch(root),
+    old: current,
+    new: next,
+    tag: marker.tag ? tag : null,
+    date: values.date,
+    subject: fill(marker.commit, values),
+    paths,
+    extra: config.extraFiles,
+  };
+  const files = start_release(root, state, () => {
+    write_changelog(root, changelog.path, link === null ? text : add_reference(text, next, link));
+    return write_versions(root, config, targets, olds, next);
+  });
+  record_changes(root, state, [...files.map(({ rel }) => rel), changelog.path]);
+
   return {
     mode: 'planned',
     old: current,
     new: next,
-    tag: marker.tag ? tag : null,
+    tag: state.tag,
     kind,
     date: values.date,
     since: since?.sha ?? null,
     since_kind: since?.kind ?? null,
     files,
-    changelog: { path: changelog.path, existed: existing !== null, action, heading, line, marker: left },
+    changelog: { path: changelog.path, existed: existing !== null, heading, ...section },
     format: { sections: changelog.sections, sectionStyle: changelog.sectionStyle, lead: changelog.lead },
     settings: settings_for(root, config),
     // Last, since the list can be long.
@@ -231,10 +271,7 @@ function repair_skew(root) {
   };
 }
 
-function plan(args) {
-  const root = find_repo_root();
-  if (!root) refuse('runtime', 'not inside a git repository.');
-
+function plan(root, args) {
   const { error, mode, request, allow_breaking } = parse_args(args);
   if (error) return usage(root, error);
   if (mode === 'init') return detect_repo(root);
@@ -242,9 +279,16 @@ function plan(args) {
   return plan_release(root, request, allow_breaking);
 }
 
-function run([verb, ...args]) {
-  if (verb === 'plan') return plan(args);
-  return { mode: 'usage', message: `unknown command: ${verb ?? '(none)'} (expected \`plan\`, then the release arguments)`, candidates: {} };
+const CALLS = { plan, finish, abort };
+
+function run([verb = '', ...args]) {
+  if (!Object.hasOwn(CALLS, verb) || (verb !== 'plan' && args.length > 0)) {
+    const got = [verb, ...args].join(' ') || 'nothing';
+    return { mode: 'usage', message: `expected \`plan\` and the release arguments, or \`finish\` or \`abort\` alone. Got ${got}.`, candidates: {} };
+  }
+  const root = find_repo_root();
+  if (!root) refuse('runtime', 'not inside a git repository.');
+  return CALLS[verb](root, args);
 }
 
 function emit(obj) {

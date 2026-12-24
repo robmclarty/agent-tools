@@ -94,10 +94,11 @@ version skill that otherwise accumulates in every project.
 The design splits three concerns:
 
 - **A shared workflow** ([version workflow](skills/version/workflow.md)) — the release workflow, the
-  same everywhere. Drafts the changelog prose and runs git.
+  same everywhere. Drafts the changelog prose and calls the engine for the rest.
 - **A deterministic engine** (`scripts/version/release.mjs`, zero dependencies) —
-  the dirty-tree check, target resolution, semver math, every version rewrite,
-  and previous-release detection. Runs once per valid invocation.
+  every check, target resolution, semver math, every version rewrite,
+  previous-release detection, the changelog section's place, the commit and the tag.
+  Its `plan` runs once per valid invocation.
   Codex explicitly executes it and retains its JSON. A bump rewrites files
   immediately, so never run it again to recover missing output.
 - **A per-repo config** (`.claude/version.json`) — everything that differs from
@@ -153,8 +154,11 @@ authoritative version without bumping; leaves changes uncommitted for review):
    that already held entries, that section is the release, and the skill only adds
    entries for commits it doesn't cover. A release candidate leaves it alone and
    gets a section below it.
-3. It runs your narrow verify command (if any), stages exactly the changed
-   files, commits with your marker convention, and tags/pushes per config.
+3. The engine checks the section, runs your narrow verify command (if any), and
+   commits and tags exactly the release's files, with your marker convention. If the
+   check fails, every file goes back to what it was. Nothing is retried, amended or
+   forced past a hook.
+4. The skill pushes per config.
 
 ### Configuration
 
@@ -228,6 +232,8 @@ and run from the target repo:
 ```shell
 node "$JIG_ROOT/scripts/version/release.mjs" plan init            # detection report, no writes
 node "$JIG_ROOT/scripts/version/release.mjs" plan patch           # bump; JSON states the release's facts
+node "$JIG_ROOT/scripts/version/release.mjs" finish               # commit and tag it, once its section is written
+node "$JIG_ROOT/scripts/version/release.mjs" abort                # or put every file back
 node "$JIG_ROOT/scripts/version/release.mjs" plan --repair-skew   # realign targets, no bump
 ```
 

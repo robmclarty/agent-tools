@@ -1,6 +1,9 @@
 # Version workflow
 
-Use the single preflight result and the repository settings it contains. Never rerun the engine. Branch on mode:
+The engine makes a release in calls of its own. `plan` has run already, as the preflight, and
+never runs again: use its one result and the repository settings in it. You write the
+changelog's text and then call `finish`. Your entrypoint says how to call the engine.
+Branch on the plan's mode:
 
 - `mode: "planned"` — every check passed, every configured version file has been rewritten
   to the new version, and the changelog has a section for it that waits for its text.
@@ -55,9 +58,8 @@ On `planned` the JSON states every fact of the release, so work none of them out
 
    **Read the bodies for a commit that says it in other words.** It needs a major from 1.0.0
    on, and before that a minor or what `semver.preOneBreaking` in the config says. When this
-   version is less, `git restore` every path in `files[].rel`, show the commit and ask, as
-   under "Steps — confirm". Don't ask for the first release, or once the user has passed
-   `--allow-breaking`.
+   version is less, call `abort`, show the commit and ask, as under "Steps — confirm". Don't
+   ask for the first release, or once the user has passed `--allow-breaking`.
 
 4. **Read the repo notes if present.** If `settings.notes` is non-null, read that file —
    it holds repo-specific workflow guidance (CI publish gates, why verify is skipped,
@@ -118,51 +120,40 @@ On `planned` the JSON states every fact of the release, so work none of them out
    The repo's notes may ask for a change to another file, like a date in a roadmap. Make it
    only in a file that `settings.extraFiles` names.
 
-7. **Verify before staging** — only if `settings.verify` is non-null. Run it exactly as
-   given. A `(version strings + changelog prose)` diff can only fail narrow checks like
-   markdown lint or spelling, which is why the config names one command instead of the
-   full test pipeline. If it exits 0, continue. If it fails, the release must not
-   happen — roll the tree back so the user can fix and re-invoke cleanly:
+7. **Call `finish`.** It checks the section, runs `settings.verify`, and commits and tags
+   exactly the release's files. That check can take minutes: allow the call ten. Branch on
+   its `mode`:
 
-   - `git restore` every path in `files[].rel`, and any of `settings.extraFiles` you changed.
-   - The changelog: `git restore` it if `changelog.existed`, `rm` it if not.
-   - Show the failing output and stop without retrying.
+   - `finished` → the release is committed as `sha`, with its `tag` unless that is null.
+     Continue.
+   - `invalid_changelog` → nothing has changed. Mend each of the `problems` in the section and
+     call `finish` again.
+   - `verify_failed` → the release did not happen: every file is back as it was before
+     `plan`. Show `command` and `tail`, and stop. The user fixes the cause and starts over.
+   - `commit_failed` → a hook, or git itself, turned the commit down. Everything is staged and
+     nothing is committed. Show `output` and stop. Once the user has fixed the cause, call
+     `finish` again, or `abort` if they'd rather not. Never retry on your own, amend, or
+     bypass a hook.
+   - `error` → "Steps — error".
 
-8. **Stage exactly the released files, nothing else:** every `files[].rel`,
-   `changelog.path`, and any of `settings.extraFiles` you changed. Then confirm via
-   `git status --short` that nothing unexpected is staged — a release commit is not the
-   place to sneak other changes in. If anything else appears, stop and hand it back to the
-   user.
+   **If the user calls the release off before that,** call `abort`. It puts every file back as
+   it was before `plan`.
 
-9. **Commit** with `settings.marker.commit`, `{version}` → the JSON's `new`, used
-   literally. No extra prefix, no body — this exact message is the marker the engine
-   looks for to find "the last release" on the next bump.
+8. **Push, as `push` in the answer to `finish` says.** If its `branch` and `tag` are both
+   false, skip. If `confirm` is true, first tell the user exactly what the push triggers
+   (use the notes from step 4 — e.g. a tag push that starts a CI npm publish) and ask
+   before proceeding; if they decline, stop here with the commit/tag local. Then:
 
-10. **Tag, if `tag` is non-null.** Annotated, name and message both `tag`:
+   - `branch`: `git push origin HEAD`
+   - `tag`: `git push origin "<tag>"` (tag-only push also sends the commit it points to)
 
-    ```bash
-    git tag -a "<tag>" -m "<tag>"
-    ```
+   If a push fails (network, auth): the local commit and tag exist — report the
+   error, suggest re-running the push, and do not delete anything.
 
-    If the tag already exists → stop and tell the user; never force-overwrite.
-
-11. **Push, per `settings.publish`.** If both `pushTag` and `pushBranch` are false,
-    skip. If `confirm` is true, first tell the user exactly what the push triggers
-    (use the notes from step 4 — e.g. a tag push that starts a CI npm publish) and ask
-    before proceeding; if they decline, stop here with the commit/tag local. Then:
-
-    - `pushBranch`: `git push origin HEAD`
-    - `pushTag`: `git push origin "<tag>"` (tag-only push also sends the commit it
-      points to)
-
-    If a push fails (network, auth): the local commit and tag exist — report the
-    error, suggest re-running the push, and do not delete anything.
-
-12. **Report.** Old version, new version (both from the JSON), commit SHA, tag name (if
-    any), number of commits summarized, any skew that was healed (from step 2), and
-    push/publish status including any manual follow-up the notes describe (e.g. a CI
-    approval step). End with every line of `settings.publish.followUps`, `{version}` and
-    `{tag}` filled in.
+9. **Report.** Old version, new version (both from the plan), commit SHA, tag name (if
+   any), number of commits summarized, any skew that was healed (from step 2), and
+   push/publish status including any manual follow-up the notes describe (e.g. a CI
+   approval step). End with every line of `push.follow_ups`.
 
 ## Steps — confirm
 
@@ -233,11 +224,14 @@ draft `.claude/version.json`, get it approved, write it.
 
 ## Steps — error
 
-Every check runs before the first write, so nothing was changed, unless a driver or a write
-failed halfway. Say so for those failures. Branch on `error_type`:
+Nothing was changed, unless the message says that the release is committed: `plan` checks
+everything before its first write, and what `finish` turns down it leaves as it was. Branch
+on `error_type`:
 
 - `dirty_tree` → a release commit must contain only the bump + changelog. Show the
-  dirty files; suggest committing or stashing first; stop.
+  dirty files; suggest committing or stashing first; stop. If the message names a release
+  that was never finished, offer to call `abort`, which puts its files back. If `finish`
+  said it, the plan still stands: call `finish` again once the user has dealt with the files.
 - `config` → no `.claude/version.json`, one that makes no sense, or a version file that
   doesn't hold a version where the config says. The tree was left untouched. Relay the
   message, which names the key or the file; suggest the version skill with `init` only
@@ -253,6 +247,8 @@ failed halfway. Say so for those failures. Branch on `error_type`:
   keeps out. The tree was left untouched. Relay the message; stop.
 - `prerelease_disabled` → the user asked for a release candidate, and this repo's config
   doesn't allow them. Relay the message; don't change the config on your own; stop.
+- `no_plan`, `head_moved` → `finish` or `abort` found no plan that fits the repository any
+  more. Relay the message, which says what to do; stop.
 - `runtime` → relay the message and stop. Don't speculate or retry.
 
 In every error case: no edits, no git operations, no retry.
@@ -271,7 +267,5 @@ In every error case: no edits, no git operations, no retry.
 - **An Unreleased section** (`changelog.action` is `promote`): a release takes it over, and a
   candidate goes below it. A bespoke skill that drafted from commits may have hidden this
   habit; the engine's report, not the old skill's prose, says which case the repo is in.
-- **Verify fails (step 7).** The rollback branches on whether the changelog existed
-  before this run — that's what `changelog.existed` is for.
 - **Mixed changelog styles.** Old entries in a different format stay as they are; only
   the new section uses the configured one.

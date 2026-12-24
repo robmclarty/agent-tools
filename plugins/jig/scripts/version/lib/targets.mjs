@@ -2,7 +2,7 @@
 
 import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs';
-import { join, resolve } from 'node:path';
+import { join, relative, resolve } from 'node:path';
 import { CONFIG_REL } from './config.mjs';
 import { refuse } from './refusal.mjs';
 import { SEMVER_PATTERN } from './semver.mjs';
@@ -164,5 +164,5 @@ export function run_driver(root, driver, new_version) {
     .split('\n')
     .map((l) => l.trim())
     .filter((l) => l !== '')
-    .map((rel) => ({ rel, changed: true, skewed: false }));
+    .map((path) => ({ rel: relative(root, resolve(root, path)), changed: true, skewed: false }));
 }

@@ -11,6 +11,7 @@
 //   engine(cwd, ...args)     the same for `plan`, given what the user typed
 //   bumped(root, ...args)    a bump that has to succeed, as the facts of a release
 //   refused(cwd, ...args)    a run that has to stop, checked to have changed nothing
+//   fill_section(root, plan, body)  the model's part: `body` where the plan left a marker
 //   start_over(root)         put the tree back to the last commit, to run once more
 //   fingerprint(root)        everything a refusal has to leave as it was
 
@@ -21,7 +22,7 @@ import {
   readdirSync, readlinkSync, realpathSync, rmSync, writeFileSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { dirname, join } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 // The engine under test. The suites never name it, so a step that moves it changes this file
@@ -138,7 +139,15 @@ export function add_remote(root) {
   return remote;
 }
 
-// Every file's mode and bytes, what git says of HEAD, the index and the tree, and every ref.
+// What the model does between `plan` and `finish`.
+export function fill_section(root, { changelog: { path, marker } }, body) {
+  const text = read(root, path);
+  assert.ok(marker !== null && text.includes(marker), 'the changelog has no marker to fill');
+  write(root, { [path]: text.replace(marker, () => body) });
+}
+
+// Every file's mode and bytes, what git says of HEAD, the index and the tree, every ref, and
+// what is recorded of a release in progress.
 export function fingerprint(root) {
   const files = {};
   const walk = (dir, prefix) => {
@@ -157,10 +166,12 @@ export function fingerprint(root) {
   };
   walk(root, '');
   if (!existsSync(join(root, '.git'))) return { files };
+  const state = resolve(root, git(root, 'rev-parse', '--git-path', 'version-release.json'));
   return {
     files,
     status: git(root, 'status', '--porcelain=v2', '--branch', '--untracked-files=all'),
     refs: git(root, 'for-each-ref', '--format=%(refname) %(objectname)'),
+    state: existsSync(state) ? readFileSync(state, 'utf8') : null,
   };
 }
 

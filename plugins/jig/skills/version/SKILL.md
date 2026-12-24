@@ -13,7 +13,7 @@ the last release, and commit — in any repo, driven by that repo's `.claude/ver
 The deterministic work — dirty-tree check, target resolution, semver math, every version
 rewrite, previous-release detection, the changelog section's heading and place — happens in
 the plugin's `release.mjs` engine *before this skill begins reasoning*. The skill itself only
-summarizes commits, drafts prose, and runs git. All repo-to-repo variance (which files hold versions, release-marker
+summarizes commits and drafts prose, and the engine then checks, commits and tags the result. All repo-to-repo variance (which files hold versions, release-marker
 convention, changelog format, verify command, push behavior) lives in the config, which
 the engine echoes back as `settings` — never hardcode any of it.
 
@@ -43,7 +43,9 @@ If that is the path of a file and a preview, the result was too long to show her
 the whole file first.
 
 Read and follow `${CLAUDE_PLUGIN_ROOT}/skills/version/workflow.md` with that JSON.
-Never rerun preflight. Use plain git verbs from the repo root (no `git -C`),
+Never rerun preflight. The engine's later calls are
+`node ${CLAUDE_PLUGIN_ROOT}/scripts/version/release.mjs finish` and, to call the release off,
+the same with `abort`. Use plain git verbs from the repo root (no `git -C`),
 Read or Glob for file checks, and Edit or Write for changes. Use `/jig:version`
 for follow-up suggestions. After init, if verify is set, suggest allowlisting
 that command in the repo's `.claude/settings.json`.
