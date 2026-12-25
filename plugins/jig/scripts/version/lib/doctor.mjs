@@ -13,7 +13,7 @@ import { read_workflows, release_anchor } from './ci.mjs';
 import { expand_config, read_config, unknown_keys } from './config.mjs';
 import { ask_git } from './git.mjs';
 import { read_lockfiles } from './lockfiles.mjs';
-import { previous_release } from './markers.mjs';
+import { previous_release, release_commit, version_in } from './markers.mjs';
 import { check_anchor, check_driver, check_ignored } from './preflight.mjs';
 import { compare_versions, format_version, parse_version } from './semver.mjs';
 import { read_target_version, resolve_targets, segments_of } from './targets.mjs';
@@ -101,11 +101,24 @@ function check_ci_anchor({ changelog, marker }, version, workflows) {
 // Later than any there can be, and a candidate, before which every kind of release counts.
 const NEXT = { major: Infinity, minor: 0, patch: 0, pre: ['next'] };
 
-function not_found(sign, found) {
+function not_found(sign, found, elsewhere) {
   const [finds, range] = found === null
     ? ['no release', 'the whole history']
     : [`none after ${format_version(found)}`, 'every commit since that one'];
-  return finding('previous-release-not-found', 'warning', `${sign}, and \`marker\` finds ${finds}. The next release would take in ${range}. \`commit\`, \`legacy\` and \`tagName\` say what a release looks like, and \`tagAuthoritative\` whether tags count first.`);
+  const advice = elsewhere === null
+    ? '`commit`, `legacy` and `tagName` say what a release looks like, and `tagAuthoritative` whether tags count first.'
+    : `The tag ${elsewhere} is on a commit that this branch doesn't have, and no setting changes that. Merge the tag if this branch is meant to have every commit behind it.`;
+  return finding('previous-release-not-found', 'warning', `${sign}, and \`marker\` finds ${finds}. The next release would take in ${range}. ${advice}`);
+}
+
+// The tag, when only a merge would bring its release here. Null when a setting can help
+// instead, as with a name that the config doesn't know or a release whose commit was amended
+// after the tag, and when the tag's history has nothing in common with this one.
+function tag_elsewhere(root, marker, tag) {
+  const version = version_in(tag, marker.tagName);
+  if (version === null || release_commit(root, marker, version) !== null) return null;
+  if (ask_git(root, ['merge-base', 'HEAD', `refs/tags/${tag}`]) === null) return null;
+  return ask_git(root, ['tag', '--no-merged', 'HEAD', '--list', tag]) || null;
 }
 
 // A repository without a release is fine, and so is a config that finds the last one. In
@@ -114,10 +127,12 @@ function check_history(root, { marker, changelog }, newest) {
   const found = previous_release(root, marker, NEXT)?.version ?? null;
   const told = newest === undefined ? null : version_in_heading(newest);
   if (told !== null && (found === null || compare_versions(told, found) > 0)) {
-    return [not_found(`${changelog.path} has a section for ${format_version(told)}`, found)];
+    const version = format_version(told);
+    const tag = tag_elsewhere(root, marker, fill(marker.tagName, { version }));
+    return [not_found(`${changelog.path} has a section for ${version}`, found, tag)];
   }
   const tag = (ask_git(root, ['tag', '--sort=-creatordate']) ?? '').split('\n').find((name) => /\d+\.\d+\.\d+/.test(name));
-  return found === null && tag !== undefined ? [not_found(`there is a tag ${tag}`, null)] : [];
+  return found === null && tag !== undefined ? [not_found(`there is a tag ${tag}`, null, tag_elsewhere(root, marker, tag))] : [];
 }
 
 // ---------------------------------------------------------------- release candidates

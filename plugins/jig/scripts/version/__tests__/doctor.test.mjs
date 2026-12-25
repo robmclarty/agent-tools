@@ -3,7 +3,7 @@
 
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { engine, fingerprint, git, refused, scratch_repo, write } from './helpers/repo.mjs';
+import { commit, engine, fingerprint, git, refused, scratch_repo, write } from './helpers/repo.mjs';
 
 const PACKAGE = { type: 'json', path: 'package.json', key: 'version' };
 const PLIST = { type: 'regex', path: 'Info.plist', match: '<key>CFBundleShortVersionString</key><string>{semver}</string>' };
@@ -153,6 +153,62 @@ for (const [name, [config, severity, id, says]] of Object.entries(FINDINGS)) {
     const findings = findings_in(repo_with(t, config));
     assert.deepEqual(findings.map((each) => [each.severity, each.id]), [[severity, id]], JSON.stringify(findings));
     assert.match(findings[0].message, says);
+  });
+}
+
+// What this branch has of the release 1.2.3, whose commit and tag are on another one.
+const ELSEWHERE = {
+  'whose notes are here': { commits: ['v1.2.2', 'docs: bring the notes of 1.2.3 over'] },
+  'of which nothing is here': { version: '0.0.0', files: {}, commits: [] },
+};
+
+for (const [name, config] of Object.entries(ELSEWHERE)) {
+  test(`previous-release-not-found: a release on another branch, ${name}, is found once its tag is merged`, (t) => {
+    const root = repo_with(t, config);
+    git(root, 'switch', '-q', '-c', 'other');
+    commit(root, 'v1.2.3', { tag: 'v1.2.3' });
+    git(root, 'switch', '-q', 'main');
+    const findings = findings_in(root);
+    assert.deepEqual(findings.map(({ id }) => id), ['previous-release-not-found'], JSON.stringify(findings));
+    assert.match(findings[0].message, /tag v1\.2\.3 is on a commit that this branch doesn't have.*Merge the tag.*every commit behind it/);
+    assert.doesNotMatch(findings[0].message, /`tagName`/, 'no setting would help');
+
+    git(root, 'merge', '-q', '--ff-only', 'v1.2.3');
+    assert.deepEqual(findings_in(root), []);
+  });
+}
+
+// This branch lacks the commit of these tags too, and a merge would bring what nobody wants.
+const NOT_TO_MERGE = {
+  'a release that was amended after its tag': [
+    { marker: { tagAuthoritative: true }, commits: [{ subject: 'v1.2.2', tag: 'v1.2.2' }, { subject: 'v1.2.3', tag: 'v1.2.3' }] },
+    (root) => git(root, 'commit', '-q', '--amend', '--allow-empty', '--no-edit'),
+  ],
+  'a tag that the config does not know': [
+    { files: {}, commits: [{ subject: 'chore: ship it', tag: 'release-1.2.3' }] },
+    (root) => {
+      git(root, 'switch', '-q', '-c', 'older', 'HEAD~1');
+      commit(root, 'chore: ship it', { tag: 'release-1.1.9' });
+      git(root, 'switch', '-q', 'main');
+    },
+  ],
+  'a tag from before a fresh start': [
+    { commits: [{ subject: 'v1.2.3', tag: 'v1.2.3' }] },
+    (root) => {
+      git(root, 'checkout', '-q', '--orphan', 'fresh');
+      commit(root, 'feat: start afresh');
+    },
+  ],
+};
+
+for (const [name, [config, change]] of Object.entries(NOT_TO_MERGE)) {
+  test(`previous-release-not-found: nobody is told to merge ${name}`, (t) => {
+    const root = repo_with(t, config);
+    change(root);
+    const findings = findings_in(root);
+    assert.deepEqual(findings.map(({ id }) => id), ['previous-release-not-found'], JSON.stringify(findings));
+    assert.match(findings[0].message, /`commit`, `legacy` and `tagName` say what a release looks like/);
+    assert.doesNotMatch(findings[0].message, /merge/i);
   });
 }
 
