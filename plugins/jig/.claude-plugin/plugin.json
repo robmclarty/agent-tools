@@ -1,6 +1,6 @@
 {
   "name": "jig",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "Guided per-repo workflows: /jig:version cuts a release from .claude/version.json and /jig:commit lands a conventional commit through a never-stage filter. User-invoked, script-backed skills only; nothing ambient.",
   "author": {
     "name": "Rob McLarty",
