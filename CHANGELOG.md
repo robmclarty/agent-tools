@@ -6,6 +6,14 @@ This project uses [Semantic Versioning](https://semver.org/). The version tracks
 the catalog itself — each listed plugin is versioned independently in its own
 repository or npm package.
 
+## 0.8.0
+
+- `jig` 0.3.0: the engine behind `/jig:version` now carries a release from start to finish. It checks everything that could stop the release before it writes a file, then makes the commit, the tag and the push itself; the model only writes the changelog text. If your verify command fails, the release's files go back to how they were, and a release you call off can be undone the same way
+- Coming from `jig` 0.2.0: every `.claude/version.json` still loads, but a config that doesn't mention `marker.tag` now makes tags, a release that pushes its tag needs a connection from the start, Claude Code's own rules and hooks for `git commit` and `git push` no longer see a release, and `bump.mjs` is replaced by `release.mjs`. The plugin README's "From jig 0.2.0" section has the details
+- `/jig:version doctor` checks a config against its repository and lists what doesn't fit, and `--dry-run` shows what a release would be; neither writes anything
+- `/jig:version` can also release an exact version (`0.6.0`), tag a release that was committed by hand (`--tag-only`) and, where the config allows it, cut release candidates (`minor --pre rc`, `pre`, `release`). It asks first when a commit marked as breaking needs a bigger bump than you gave
+- `.claude/version.json` has new optional settings for changelog headings and sections, a writing voice to follow, which commits count, which branch to release from, and nested version keys such as those in npm's lockfile. `/jig:version init` works out more of them for you
+
 ## 0.7.0
 
 - Install `jig@robmclarty` in Codex and invoke `$jig:commit` or `$jig:version`. Both skills share their workflows and scripts with Claude Code and use the same `.claude/version.json` and optional `.claude/version.md`
