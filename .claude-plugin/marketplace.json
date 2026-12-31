@@ -10,6 +10,16 @@
   },
   "plugins": [
     {
+      "name": "godot",
+      "source": "./plugins/godot",
+      "description": "Rehearse Godot gameplay, check packed data and turn execution evidence into reviewable improvements.",
+      "license": "MIT",
+      "category": "development",
+      "keywords": ["godot", "gdscript", "playtesting", "regression-testing"],
+      "homepage": "https://github.com/robmclarty/agent-tools",
+      "repository": "https://github.com/robmclarty/agent-tools"
+    },
+    {
       "name": "plumbbob",
       "source": {
         "source": "npm",
