@@ -117,7 +117,7 @@ export function check_heading(path, text, anchor) {
 
 function ask_remote(root, remote, ref) {
   try {
-    return execFileSync('git', ['ls-remote', remote, ref], {
+    return execFileSync('git', ['ls-remote', '--', remote, ref], {
       cwd: root,
       encoding: 'utf8',
       timeout: NETWORK_TIMEOUT,

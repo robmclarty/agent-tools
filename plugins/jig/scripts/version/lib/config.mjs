@@ -63,7 +63,7 @@ const KEYS = {
   skew: ['heal', one_of('heal', 'refuse')],
 
   'preflight.branch': [null, or_null(text)],
-  'preflight.upToDate': [null, or_null(rule('a remote and a branch, like "origin/main"', (v) => is_text(v) && /^[^/\s]+\/\S+$/.test(v)))],
+  'preflight.upToDate': [null, or_null(rule('a remote and a branch, like "origin/main"', (v) => is_text(v) && /^[^-/\s][^/\s]*\/\S+$/.test(v)))],
   'preflight.remoteTagCheck': ['auto', one_of('auto', true, false)],
 
   'marker.commit': ['v{version}', marker],

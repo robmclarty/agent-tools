@@ -100,7 +100,7 @@ const BAD = {
   driver: ['', 3],
   skew: ['ignore', true],
   'preflight.branch': ['', ['main']],
-  'preflight.upToDate': ['main', 'origin/', ['origin/main']],
+  'preflight.upToDate': ['main', 'origin/', '--upload-pack=x/main', ['origin/main']],
   'preflight.remoteTagCheck': ['always'],
   'marker.commit': ['release', '{version} {version}'],
   'marker.tag': ['v{version}'],
