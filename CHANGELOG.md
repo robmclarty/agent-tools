@@ -6,6 +6,13 @@ This project uses [Semantic Versioning](https://semver.org/). The version tracks
 the catalog itself — each listed plugin is versioned independently in its own
 repository or npm package.
 
+## 0.9.0
+
+- Install `godot@robmclarty` 0.3.0 in Claude Code or Codex. Its six skills help you set up a Godot 4 project, check previous runs, rehearse player actions, test exports, inspect recordings and turn recurring problems into proposals for review
+- Try the same jump in source and in a rebuilt data pack with [Skiplight](plugins/godot/examples/skiplight/). The example checks how a player recovers from a miss, what happens when they pause mid-jump and how much time they have to release the button
+- `jig` 0.3.1 keeps changelog examples inside the repository, even when a file is a symlink. Release preflight also rejects remote names that Git could read as command options
+- Jig’s commit workflow now asks whether each fix or unexpected tool behavior holds a lesson for another repository. Each `TIL:` paragraph can span multiple lines and stands on its own in code-diary
+
 ## 0.8.0
 
 - `jig` 0.3.0: the engine behind `/jig:version` now carries a release from start to finish. It checks everything that could stop the release before it writes a file, then makes the commit, the tag and the push itself; the model only writes the changelog text. If your verify command fails, the release's files go back to how they were, and a release you call off can be undone the same way
