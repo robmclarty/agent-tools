@@ -4,6 +4,7 @@
   ],
   "marker": {
     "commit": "v{version}",
+    "legacy": ["chore(release): release {version}"],
     "tag": true
   },
   "changelog": {
