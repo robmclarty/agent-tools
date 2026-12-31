@@ -1,6 +1,6 @@
 {
   "name": "jig",
-  "version": "0.3.0",
+  "version": "0.3.1",
   "description": "Create conventional commits with optional code-diary TILs and cut releases using the repository\u2019s .claude/version.json.",
   "author": {
     "name": "Rob McLarty",
