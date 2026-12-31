@@ -1,0 +1,19 @@
+{
+  "name": "godot",
+  "version": "0.3.0",
+  "description": "Rehearse Godot gameplay, check packed data and turn execution evidence into reviewable improvements.",
+  "author": {
+    "name": "Rob McLarty",
+    "email": "hello@robmclarty.com",
+    "url": "https://robmclarty.com"
+  },
+  "license": "MIT",
+  "keywords": [
+    "godot",
+    "gdscript",
+    "playtesting",
+    "regression-testing"
+  ],
+  "homepage": "https://github.com/robmclarty/agent-tools",
+  "repository": "https://github.com/robmclarty/agent-tools"
+}

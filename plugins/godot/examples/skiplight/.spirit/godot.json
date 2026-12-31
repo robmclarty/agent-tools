@@ -1,0 +1,22 @@
+{
+  "schema": "godot.spirit/1",
+  "repo": "skiplight",
+  "runtime": ["project.godot", "main.tscn", "main.gd", "export_presets.cfg"],
+  "scenarios": {
+    "jump": {
+      "driver": ".spirit/jump.gd",
+      "base": ".spirit/controls.gd",
+      "completion": "JUMP COMPLETE",
+      "fps": 60, "limit": 600, "timeout": 60,
+      "question": "After a short jump, did you know to hold longer without being told?"
+    },
+    "release": {
+      "driver": ".spirit/release.gd",
+      "base": ".spirit/controls.gd",
+      "completion": "RELEASE COMPLETE",
+      "timing": { "hz": 60, "from": 34, "to": 74, "minTicks": 18 },
+      "fps": 60, "limit": 5000, "timeout": 90,
+      "question": "By the time you saw the landing cue, did you still have time to release?"
+    }
+  }
+}

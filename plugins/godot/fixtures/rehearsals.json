@@ -1,0 +1,57 @@
+{
+  "source": "Reduced from four local Godot 4.8 observations. Project details and stack frames removed.",
+  "drivers": {
+    "ride": {
+      "completion": "Live SceneTree: 0 failures"
+    },
+    "choice": {
+      "completion": "Input flow: 0 failures"
+    }
+  },
+  "cases": [
+    {
+      "id": "live-3",
+      "driver": "ride",
+      "exit_code": 0,
+      "output": [
+        "Godot Engine v4.8.stable.official.6b1d9928d - https://godotengine.org",
+        ""
+      ],
+      "expected": "incomplete"
+    },
+    {
+      "id": "live-6700",
+      "driver": "ride",
+      "exit_code": 0,
+      "output": [
+        "Godot Engine v4.8.stable.official.6b1d9928d - https://godotengine.org",
+        "",
+        "Live SceneTree: 0 failures"
+      ],
+      "expected": "passed"
+    },
+    {
+      "id": "choice-earlier",
+      "driver": "choice",
+      "exit_code": 0,
+      "output": [
+        "Godot Engine v4.8.stable.official.6b1d9928d - https://godotengine.org",
+        "",
+        "SCRIPT ERROR: Invalid access to property or key 'NEW_MODE' on a base object of type 'Node2D (main.gd)'.",
+        "Input flow: 0 failures"
+      ],
+      "expected": "failed"
+    },
+    {
+      "id": "choice-rebuilt",
+      "driver": "choice",
+      "exit_code": 0,
+      "output": [
+        "Godot Engine v4.8.stable.official.6b1d9928d - https://godotengine.org",
+        "",
+        "Input flow: 0 failures"
+      ],
+      "expected": "passed"
+    }
+  ]
+}
