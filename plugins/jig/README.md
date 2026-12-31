@@ -342,8 +342,8 @@ run again for a new commit.
 Two pieces:
 
 - **[Commit workflow](skills/commit/workflow.md)** — the model's side: read the diff, group changes,
-  write a conventional-commit message, scan for a genuine TIL, and call the
-  script.
+  write a conventional-commit message, add a TIL if it holds a lesson for other
+  repos, and call the script.
 - **`scripts/commit/commit.sh`** — the deterministic guard. Reads the message
   from a single-quoted stdin heredoc (so apostrophes, backticks, and `$` need no
   escaping), applies the never-stage filter, stages the survivors, and commits.
@@ -371,12 +371,15 @@ The script skips (and reports on stderr) paths matching:
 Directory arguments are expanded to their tracked + untracked-not-ignored files,
 so passing a directory behaves like passing every file under it.
 
-### TIL format
+### TIL lines
 
-code-diary's parser extracts a TIL from any commit-body line containing `TIL:`
-(case-sensitive), taking everything after it to end of line. Most commits have
-no TIL — add one only for a genuine insight (first use of an API/flag in the
-project, a surprising bug root cause, non-obvious platform behavior).
+A TIL is a lesson that helps in another repo, and code-diary collects them for
+long-term memory. After every fix, the skill asks whether it holds one: would this
+help in another repo? If not, the commit has none.
+
+code-diary reads a TIL from a line that starts with exactly `TIL:` to the end of its
+paragraph, so it may wrap. It has to make sense to someone who sees neither the
+commit nor the repo.
 
 ```
 fix(internal-tools): handle timezone offsets with half-hour increments
@@ -384,7 +387,8 @@ fix(internal-tools): handle timezone offsets with half-hour increments
 India Standard Time (+0530) and similar half-hour offsets were being
 truncated to whole hours during day segment calculation.
 
-TIL: not all UTC offsets are whole hours — IST is +05:30, Nepal is +05:45
+TIL: not all UTC offsets are whole hours (IST is +05:30, Nepal +05:45), so
+parse the minutes of an offset as well as its hours.
 ```
 
 ## Migrating

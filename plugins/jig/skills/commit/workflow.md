@@ -8,7 +8,7 @@
    around it. For moves include both the old and new paths.
 2. Compose `type(scope): lowercase imperative summary`. Use
    `feat|fix|refactor|docs|chore|test|style|perf|build|ci`. Include a body when
-   it explains why. Apply the TIL rules below.
+   it explains why. For a fix, answer the TIL question below.
 3. Run the installed `scripts/commit/commit.sh` with explicit quoted paths
    and a single-quoted stdin heredoc as below. The invocation authorizes
    the commit. No routine confirmation. Only this script may stage and commit.
@@ -22,21 +22,34 @@ type(scope): summary
 
 Optional body explaining the why.
 
-TIL: optional learning moment
+TIL: a lesson that helps in another repo, if there is one
 ```
 
-## TIL Format
+## TIL lines
 
-code-diary's parser extracts TILs via `line.indexOf("TIL:")` and takes everything after `TIL:` to end-of-line, trimmed. Format is strict:
+A TIL is a lesson that helps in another repo. code-diary collects these lines
+for long-term memory. Nothing else takes a lesson there, so one left out of its
+commit is lost.
 
-- Must be exactly `TIL:` — case-sensitive (not `til:` or `Til:`)
-- One TIL per line, in the commit body
-- Multiple TILs per commit are fine
+**After every fix, ask: would this help in another repo?** Ask it too whenever a
+tool, API or platform did something you didn't expect. If yes, add a TIL. If no,
+add none, and keep what only matters here in the body. Usually worth one:
 
-**Most commits will NOT have a TIL.** Only add one for a genuine insight:
-- First-time use of an API, language feature, or tool flag in this project
-- Non-obvious bug root cause where the "why" was surprising
-- Performance, config, or platform behavior that isn't widely known
+- a bug whose cause was a surprise
+- behavior of a tool, API, platform or model that its docs don't make obvious, or
+  that you had to measure
+- the first use of an API, language feature or flag, if it taught you something
+
+code-diary reads them strictly:
+
+- Start a line of the body with exactly `TIL:`. Case matters.
+- A TIL runs to the end of its paragraph, so wrap it like any other text. End it
+  with a blank line or the next `TIL:`. A list under it is left out.
+- One lesson each. Several in a commit are fine.
+- It must make sense to someone who sees neither the commit nor the repo. Name the
+  tool or API, say when it happens, and what to do. "The guard was too strict"
+  tells nobody else anything.
+- Never put a secret, a personal detail or a weakness of a running system in one.
 
 ## Edge Cases
 
@@ -58,6 +71,7 @@ fix(internal-tools): handle timezone offsets with half-hour increments
 India Standard Time (+0530) and similar half-hour offsets were being
 truncated to whole hours during day segment calculation.
 
-TIL: not all UTC offsets are whole hours — IST is +05:30, Nepal is +05:45
+TIL: not all UTC offsets are whole hours (IST is +05:30, Nepal +05:45), so
+parse the minutes of an offset as well as its hours.
 COMMIT_MSG
 ```
