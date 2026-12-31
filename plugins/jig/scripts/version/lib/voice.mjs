@@ -5,8 +5,8 @@
 // writes to one. An earlier release's entry is none: a model wrote it, and a model that takes
 // after it makes a copy of a copy.
 
-import { existsSync, readFileSync, statSync } from 'node:fs';
-import { join, relative } from 'node:path';
+import { existsSync, readFileSync, realpathSync, statSync } from 'node:fs';
+import { isAbsolute, join, relative, sep } from 'node:path';
 import { refuse } from './refusal.mjs';
 import { expand_glob } from './targets.mjs';
 
@@ -15,11 +15,17 @@ const BUDGET = 16 * 1024;
 
 export const NO_VOICE = { source: null, files: [], unread: [] };
 
+// Whether a path that exists stays in the repository, wherever its links lead.
+function is_inside(root, path) {
+  const way = relative(realpathSync(root), realpathSync(join(root, path)));
+  return way !== '..' && !way.startsWith(`..${sep}`) && !isAbsolute(way);
+}
+
 // The exemplars that checkride's `prose` check holds the repository's other prose to.
 function checkride_exemplars(root) {
   try {
     const path = JSON.parse(readFileSync(join(root, 'checkride.config.json'), 'utf8')).checks.prose.exemplars;
-    return typeof path === 'string' && existsSync(join(root, path)) ? path : null;
+    return typeof path === 'string' && existsSync(join(root, path)) && is_inside(root, path) ? path : null;
   } catch {
     return null;
   }
@@ -42,6 +48,8 @@ export function read_voice(root, voice) {
   const files = [];
   const unread = [];
   for (const path of texts_at(root, source)) {
+    // What is read here ends up in the plan, and may end up in a changelog.
+    if (!is_inside(root, path)) refuse('config', `the exemplar ${path} is a link that leads out of the repository.`);
     const text = readFileSync(join(root, path), 'utf8');
     if (Buffer.byteLength(text) > room) {
       unread.push(path);

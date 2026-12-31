@@ -2,10 +2,11 @@
 // .claude/version.md, and the exemplars of how its prose should sound.
 
 import assert from 'node:assert/strict';
-import { readdirSync, statSync } from 'node:fs';
-import { join } from 'node:path';
+import { mkdtempSync, readdirSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join, relative } from 'node:path';
 import { test } from 'node:test';
-import { add_remote, commit, engine, fill_section, read, refused, release, scratch_repo } from './helpers/repo.mjs';
+import { add_remote, commit, engine, fill_section, git, read, refused, release, scratch_repo } from './helpers/repo.mjs';
 
 const PACKAGE = { type: 'json', path: 'package.json', key: 'version' };
 
@@ -63,6 +64,30 @@ test('config: exemplars that the config names have to be there', (t) => {
   const { type, message } = refused(repo_with(t, {}, { voice: 'docs/voice' }), 'patch');
   assert.equal(type, 'config');
   assert.match(message, /changelog\.voice.*docs\/voice/);
+});
+
+// A folder beside the repository, with a file in it that is nobody's exemplar.
+function outside(t) {
+  const folder = mkdtempSync(join(tmpdir(), 'jig-outside-'));
+  t.after(() => rmSync(folder, { recursive: true, force: true }));
+  writeFileSync(join(folder, 'private.md'), 'Private.\n');
+  return folder;
+}
+
+test('a checkride that names a folder outside the repository gives no exemplars', (t) => {
+  const root = repo_with(t, {});
+  commit(root, 'chore: check prose', { files: { 'checkride.config.json': checkride(relative(root, outside(t))) } });
+  assert.deepEqual(planned(root).voice, NONE);
+});
+
+test('config: an exemplar that links out of the repository stops the bump', (t) => {
+  const root = repo_with(t, FOLDER, { voice: 'docs/voice' });
+  symlinkSync(join(outside(t), 'private.md'), join(root, 'docs/voice/link.md'));
+  git(root, 'add', '-A');
+  git(root, 'commit', '-q', '-m', 'docs: link an exemplar');
+  const { type, message } = refused(root, 'patch');
+  assert.equal(type, 'config');
+  assert.match(message, /docs\/voice\/link\.md/);
 });
 
 test('16 KB of exemplars go into the plan, and the rest is named', (t) => {
